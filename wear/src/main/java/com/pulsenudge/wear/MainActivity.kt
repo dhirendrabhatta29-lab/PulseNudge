@@ -811,6 +811,7 @@ private fun QuickActionOrb(
     }
 }
 
+@OptIn(androidx.wear.compose.foundation.ExperimentalWearFoundationApi::class)
 @Composable
 private fun AllHabitsWatchPage(
     prefs: WearPrefs,
@@ -827,7 +828,7 @@ private fun AllHabitsWatchPage(
             .background(Color.Black)
             .rotaryScrollable(
                 behavior = androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults.behavior(scrollableState = listState),
-                orientation = Orientation.Vertical
+                focusRequester = androidx.wear.compose.foundation.rememberActiveFocusRequester()
             ),
         state = listState,
         contentPadding = PaddingValues(top = 24.dp, bottom = 36.dp, start = 14.dp, end = 14.dp),
@@ -899,6 +900,7 @@ private fun AllHabitsWatchPage(
     }
 }
 
+@OptIn(androidx.wear.compose.foundation.ExperimentalWearFoundationApi::class)
 @Composable
 private fun WatchSettingsAndTestsPage(
     prefs: WearPrefs,
@@ -916,7 +918,7 @@ private fun WatchSettingsAndTestsPage(
             .background(Color.Black)
             .rotaryScrollable(
                 behavior = androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults.behavior(scrollableState = listState),
-                orientation = Orientation.Vertical
+                focusRequester = androidx.wear.compose.foundation.rememberActiveFocusRequester()
             ),
         state = listState,
         contentPadding = PaddingValues(top = 24.dp, bottom = 36.dp, start = 14.dp, end = 14.dp),
