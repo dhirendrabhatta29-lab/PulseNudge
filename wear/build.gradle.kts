@@ -17,6 +17,27 @@ android {
         versionName = "2.3.0"
     }
 
+    signingConfigs {
+        val ksFile = rootProject.file("pulsenudge-release.jks")
+        if (ksFile.exists()) {
+            create("release") {
+                storeFile = ksFile
+                storePassword = System.getenv("KEYSTORE_PASS") ?: "pulsenudge123"
+                keyAlias = "pulsenudge"
+                keyPassword = System.getenv("KEY_PASS") ?: "pulsenudge123"
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            val relConfig = signingConfigs.findByName("release")
+            if (relConfig != null) {
+                signingConfig = relConfig
+            }
+        }
+    }
+
     buildFeatures {
         compose = true
     }

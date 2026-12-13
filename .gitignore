@@ -12,6 +12,8 @@ local.properties
 # Helper / temporary scripts & release staging
 *.ps1
 release-apks/
+*.jks
+*.keystore
 
 # OS files
 .DS_Store
