@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -23,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -36,11 +34,8 @@ import androidx.compose.material.icons.rounded.Watch
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -54,7 +49,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -70,6 +66,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+private val TabularStyle = TextStyle(fontFeatureSettings = "tnum")
+
 private enum class DayFilter(val label: String) {
     TODAY("Today"),
     YESTERDAY("Yesterday"),
@@ -84,7 +82,7 @@ private data class FormattedLogRow(
     val latencyStr: String?
 )
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ActivityLogScreen(
     logs: List<HabitLogEntry>,
@@ -144,170 +142,167 @@ fun ActivityLogScreen(
         )
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val isWide = maxWidth >= 600.dp
+    val isWide = LocalConfiguration.current.screenWidthDp >= 600
 
-        if (isWide) {
-            // LANDSCAPE 2-PANE: Filters on Left, Full-Height Scrollable Log on Right!
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(0.38f)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text("Activity Log", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                            Text("${formattedRows.size} entries \u2022 $completionRate% done", color = TextSecondary, fontSize = 12.sp)
-                        }
-                        Row {
-                            IconButton(onClick = openManualAdd) {
-                                Icon(Icons.Rounded.Add, contentDescription = "Add", tint = AccentMint)
-                            }
-                            IconButton(onClick = { onExportCsv(formattedRows.map { it.entry }) }) {
-                                Icon(Icons.Rounded.Download, contentDescription = "Export CSV", tint = AccentSky)
-                            }
-                        }
-                    }
-
-                    Text("Date Range", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        DayFilter.entries.forEach { filter ->
-                            FilterChip(
-                                selected = selectedDay == filter,
-                                onClick = { selectedDay = filter },
-                                label = { Text(filter.label, fontSize = 11.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = AccentSky.copy(alpha = 0.2f),
-                                    selectedLabelColor = AccentSky
-                                )
-                            )
-                        }
-                    }
-
-                    Text("Habit", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        FilterChip(
-                            selected = selectedHabit == null,
-                            onClick = { selectedHabit = null },
-                            label = { Text("All", fontSize = 11.sp) }
-                        )
-                        HabitType.entries.forEach { habit ->
-                            FilterChip(
-                                selected = selectedHabit == habit,
-                                onClick = { selectedHabit = if (selectedHabit == habit) null else habit },
-                                label = { Text(habit.label, fontSize = 11.sp) }
-                            )
-                        }
-                    }
-                }
-
-                // Right Pane: Full-height clean log list
-                LogListCard(
-                    rows = formattedRows,
-                    onRowClick = { row ->
-                        isCreatingNew = false
-                        editingEntry = row.entry
-                    },
-                    modifier = Modifier
-                        .weight(0.62f)
-                        .fillMaxHeight()
-                )
-            }
-        } else {
-            // PORTRAIT LAYOUT
+    if (isWide) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 96.dp)
+                    .weight(0.38f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.Bottom
                 ) {
                     Column {
-                        Text("Activity Log", color = TextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
-                        Text(
-                            text = "${formattedRows.size} entries \u2022 $completionRate% done",
-                            color = TextSecondary,
-                            fontSize = 13.sp
-                        )
+                        Text("ENTRIES", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp)
+                        Spacer(Modifier.height(2.dp))
+                        Text("Activity Log", color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
+                        Text("${formattedRows.size} entries \u2022 $completionRate% done", color = TextSecondary, fontSize = 12.sp, style = TabularStyle)
                     }
-                    Row {
-                        IconButton(onClick = openManualAdd) {
-                            Icon(Icons.Rounded.Add, contentDescription = "Add Manual Entry", tint = AccentMint)
-                        }
-                        IconButton(onClick = { onExportCsv(formattedRows.map { it.entry }) }) {
-                            Icon(Icons.Rounded.Download, contentDescription = "Export CSV", tint = AccentSky)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        HeaderIconButton(Icons.Rounded.Add, "Add Manual Entry", openManualAdd)
+                        HeaderIconButton(Icons.Rounded.Download, "Export CSV") {
+                            onExportCsv(formattedRows.map { it.entry })
                         }
                     }
                 }
 
-                Spacer(Modifier.height(8.dp))
-
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(DayFilter.entries, key = { it.name }) { filter ->
-                        FilterChip(
-                            selected = selectedDay == filter,
-                            onClick = { selectedDay = filter },
-                            label = { Text(filter.label, fontSize = 12.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = AccentSky.copy(alpha = 0.2f),
-                                selectedLabelColor = AccentSky
-                            )
-                        )
-                    }
-                }
-
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(vertical = 4.dp)
+                Text("DATE RANGE", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    item(key = "all") {
-                        FilterChip(
-                            selected = selectedHabit == null,
-                            onClick = { selectedHabit = null },
-                            label = { Text("All Habits", fontSize = 12.sp) }
-                        )
-                    }
-                    items(HabitType.entries, key = { it.name }) { habit ->
-                        FilterChip(
-                            selected = selectedHabit == habit,
-                            onClick = { selectedHabit = if (selectedHabit == habit) null else habit },
-                            label = { Text(habit.label, fontSize = 12.sp) }
+                    DayFilter.entries.forEach { filter ->
+                        MattePill(
+                            label = filter.label,
+                            selected = selectedDay == filter,
+                            onClick = { selectedDay = filter }
                         )
                     }
                 }
 
-                Spacer(Modifier.height(8.dp))
-
-                LogListCard(
-                    rows = formattedRows,
-                    onRowClick = { row ->
-                        isCreatingNew = false
-                        editingEntry = row.entry
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
+                Text("HABIT", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    MattePill(
+                        label = "All",
+                        selected = selectedHabit == null,
+                        onClick = { selectedHabit = null }
+                    )
+                    HabitType.entries.forEach { habit ->
+                        MattePill(
+                            label = habit.label,
+                            selected = selectedHabit == habit,
+                            onClick = { selectedHabit = if (selectedHabit == habit) null else habit }
+                        )
+                    }
+                }
             }
+
+            LogListCard(
+                rows = formattedRows,
+                onRowClick = { row ->
+                    isCreatingNew = false
+                    editingEntry = row.entry
+                },
+                modifier = Modifier
+                    .weight(0.62f)
+                    .fillMaxHeight()
+            )
+        }
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 92.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Column {
+                    Text(
+                        text = "${formattedRows.size} ENTRIES \u2022 $completionRate% DONE",
+                        color = TextSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 1.1.sp,
+                        style = TabularStyle
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "Activity Log",
+                        color = TextPrimary,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.8).sp
+                    )
+                }
+                Row(
+                    modifier = Modifier.padding(bottom = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    HeaderIconButton(Icons.Rounded.Add, "Add Manual Entry", openManualAdd)
+                    HeaderIconButton(Icons.Rounded.Download, "Export CSV") {
+                        onExportCsv(formattedRows.map { it.entry })
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(DayFilter.entries, key = { it.name }) { filter ->
+                    MattePill(
+                        label = filter.label,
+                        selected = selectedDay == filter,
+                        onClick = { selectedDay = filter }
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item(key = "all") {
+                    MattePill(
+                        label = "All Habits",
+                        selected = selectedHabit == null,
+                        onClick = { selectedHabit = null }
+                    )
+                }
+                items(HabitType.entries, key = { it.name }) { habit ->
+                    MattePill(
+                        label = habit.label,
+                        selected = selectedHabit == habit,
+                        onClick = { selectedHabit = if (selectedHabit == habit) null else habit }
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            LogListCard(
+                rows = formattedRows,
+                onRowClick = { row ->
+                    isCreatingNew = false
+                    editingEntry = row.entry
+                },
+                modifier = Modifier.fillMaxSize()
+            )
         }
     }
 
@@ -330,12 +325,53 @@ fun ActivityLogScreen(
 }
 
 @Composable
+private fun HeaderIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .background(SurfaceCard)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = contentDescription, tint = TextPrimary, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun MattePill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .clip(ShapePill)
+            .background(if (selected) TextPrimary else SurfaceCard)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = if (selected) BgCanvas else TextSecondary,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+        )
+    }
+}
+
+@Composable
 private fun LogListCard(
     rows: List<FormattedLogRow>,
     onRowClick: (FormattedLogRow) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    GlassCard(modifier = modifier) {
+    PulseCard(modifier = modifier) {
         if (rows.isEmpty()) {
             Box(
                 modifier = Modifier
@@ -350,49 +386,42 @@ private fun LogListCard(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(vertical = 4.dp)
             ) {
-                items(rows, key = { it.entry.id }) { item ->
+                items(rows, key = { it.entry.id }, contentType = { "log_row" }) { item ->
                     val row = item.entry
-                    val accent = Color(row.type.accentHex)
+                    val accent = habitAccent(row.type)
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onRowClick(item) }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(horizontal = 16.dp, vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(accent.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = habitIcon(row.type),
-                                contentDescription = row.type.label,
-                                tint = accent,
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = habitIcon(row.type),
+                            contentDescription = row.type.label,
+                            tint = accent,
+                            modifier = Modifier.size(20.dp)
+                        )
 
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(14.dp))
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(row.type.label, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(2.dp))
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                Text(item.timeStr, color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                                Text(item.timeStr, color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace, style = TabularStyle)
                                 Icon(
                                     imageVector = if (row.source == DeviceSource.WATCH) Icons.Rounded.Watch else Icons.Rounded.Smartphone,
                                     contentDescription = row.source.name,
-                                    tint = TextSecondary,
+                                    tint = TextMuted,
                                     modifier = Modifier.size(12.dp)
                                 )
                                 if (item.latencyStr != null) {
-                                    Text(item.latencyStr, color = TextSecondary, fontSize = 11.sp)
+                                    Text(item.latencyStr, color = TextMuted, fontSize = 11.sp, style = TabularStyle)
                                 }
                             }
                         }
@@ -403,14 +432,15 @@ private fun LogListCard(
                                 color = if (row.amount < 0) AccentRose else TextPrimary,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                fontFamily = FontFamily.Monospace
+                                fontFamily = FontFamily.Monospace,
+                                style = TabularStyle
                             )
-                            Spacer(Modifier.height(3.dp))
+                            Spacer(Modifier.height(4.dp))
                             StatusPill(status = row.status)
                         }
                     }
                     HorizontalDivider(
-                        color = Color(0x10FFFFFF),
+                        color = DividerHairline,
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                 }
@@ -449,21 +479,21 @@ private fun EditLogBottomSheet(
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
 
             Text("Habit", color = TextSecondary, fontSize = 12.sp)
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(vertical = 6.dp)
+                contentPadding = PaddingValues(vertical = 8.dp)
             ) {
                 items(HabitType.entries, key = { it.name }) { h ->
-                    FilterChip(
+                    MattePill(
+                        label = h.label,
                         selected = type == h,
                         onClick = {
                             type = h
                             if (isNew) amountText = h.defaultAmount.toString()
-                        },
-                        label = { Text(h.label, fontSize = 12.sp) }
+                        }
                     )
                 }
             }
@@ -505,22 +535,17 @@ private fun EditLogBottomSheet(
             Text("Status", color = TextSecondary, fontSize = 12.sp)
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(vertical = 6.dp)
+                modifier = Modifier.padding(vertical = 8.dp)
             ) {
                 LogStatus.entries.forEach { st ->
-                    FilterChip(
+                    MattePill(
+                        label = when (st) {
+                            LogStatus.COMPLETED -> "Done"
+                            LogStatus.SNOOZED -> "Snoozed"
+                            LogStatus.DISMISSED -> "Skipped"
+                        },
                         selected = status == st,
-                        onClick = { status = st },
-                        label = {
-                            Text(
-                                when (st) {
-                                    LogStatus.COMPLETED -> "Done"
-                                    LogStatus.SNOOZED -> "Snoozed"
-                                    LogStatus.DISMISSED -> "Skipped"
-                                },
-                                fontSize = 12.sp
-                            )
-                        }
+                        onClick = { status = st }
                     )
                 }
             }
@@ -552,9 +577,10 @@ private fun EditLogBottomSheet(
                             )
                         )
                     },
+                    colors = ButtonDefaults.buttonColors(containerColor = TextPrimary, contentColor = BgCanvas),
                     modifier = Modifier.weight(1.4f)
                 ) {
-                    Text(if (isNew) "Add Entry" else "Save Changes")
+                    Text(if (isNew) "Add Entry" else "Save Changes", fontWeight = FontWeight.SemiBold)
                 }
             }
             Spacer(Modifier.height(22.dp))
@@ -565,9 +591,9 @@ private fun EditLogBottomSheet(
 @Composable
 private fun StatusPill(status: LogStatus) {
     val (bg, fg, label) = when (status) {
-        LogStatus.COMPLETED -> Triple(AccentMint.copy(alpha = 0.15f), AccentMint, "Done")
-        LogStatus.SNOOZED -> Triple(AccentAmber.copy(alpha = 0.15f), AccentAmber, "Snoozed")
-        LogStatus.DISMISSED -> Triple(AccentRose.copy(alpha = 0.15f), AccentRose, "Skipped")
+        LogStatus.COMPLETED -> Triple(AccentMint.copy(alpha = 0.14f), AccentMint, "Done")
+        LogStatus.SNOOZED -> Triple(AccentAmber.copy(alpha = 0.14f), AccentAmber, "Snoozed")
+        LogStatus.DISMISSED -> Triple(AccentRose.copy(alpha = 0.14f), AccentRose, "Skipped")
     }
     Text(
         text = label,
@@ -575,7 +601,7 @@ private fun StatusPill(status: LogStatus) {
         fontSize = 10.sp,
         fontWeight = FontWeight.Medium,
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
+            .clip(ShapePill)
             .background(bg)
             .padding(horizontal = 8.dp, vertical = 2.dp)
     )

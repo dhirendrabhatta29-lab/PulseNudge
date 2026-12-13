@@ -1,14 +1,13 @@
 package com.pulsenudge.mobile.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -52,7 +50,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -67,8 +67,10 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.format.TextStyle
+import java.time.format.TextStyle as JavaTextStyle
 import java.util.Locale
+
+private val TabularStyle = TextStyle(fontFeatureSettings = "tnum")
 
 private data class DashboardSnapshot(
     val todayTotals: Map<HabitType, Int>,
@@ -89,11 +91,10 @@ fun DashboardScreen(
     onToggleEngine: () -> Unit
 ) {
     val today = remember { LocalDate.now() }
-    val dateSubtitle = remember(today) {
-        today.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US))
+    val dateKicker = remember(today) {
+        today.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)).uppercase(Locale.US)
     }
 
-    // Single precomputed snapshot — zero filtering inside LazyColumn items during scroll!
     val snapshot = remember(logs, today) {
         val zone = ZoneId.systemDefault()
         val totals = mutableMapOf<HabitType, Int>()
@@ -141,87 +142,45 @@ fun DashboardScreen(
 
     val enabledHabits = remember(config) { config.habits.filter { it.enabled } }
     val habitPairs = remember(enabledHabits) { enabledHabits.chunked(2) }
+    val isWide = LocalConfiguration.current.screenWidthDp >= 600
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val isWide = maxWidth >= 600.dp
-
-        if (isWide) {
-            // LANDSCAPE 2-PANE STUDIO LAYOUT
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1.0f)
-                        .fillMaxHeight(),
-                    contentPadding = PaddingValues(bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    item(key = "hdr") { DashboardHeader(dateSubtitle, connectedWatches) }
-                    item(key = "hero") { HeroSummaryCard(config, snapshot, onToggleEngine) }
-                    item(key = "week") { WeeklyBarChartCard(snapshot.last7Days, today) }
-                }
-
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1.05f)
-                        .fillMaxHeight(),
-                    contentPadding = PaddingValues(bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(habitPairs, key = { pair -> pair.joinToString("_") { it.type.name } }) { pair ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            pair.forEach { habit ->
-                                HabitBentoTile(
-                                    habit = habit,
-                                    currentTotal = (snapshot.todayTotals[habit.type] ?: 0).coerceAtLeast(0),
-                                    onQuickLog = onQuickLog,
-                                    onSubtractHabit = onSubtractHabit,
-                                    onRemoveLastEntry = onRemoveLastEntry,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
-        } else {
-            // PORTRAIT SNAPVAULT-INSPIRED BENTO LAYOUT
+    if (isWide) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 108.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                modifier = Modifier
+                    .weight(1.0f)
+                    .fillMaxHeight(),
+                contentPadding = PaddingValues(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item(key = "hdr") { DashboardHeader(dateSubtitle, connectedWatches) }
-                item(key = "hero") { HeroSummaryCard(config, snapshot, onToggleEngine) }
+                item(key = "hdr", contentType = "header") { DashboardHeader(dateKicker, connectedWatches) }
+                item(key = "hero", contentType = "hero") { HeroSummaryCard(config, snapshot, onToggleEngine) }
+                item(key = "week", contentType = "chart") { WeeklyBarChartCard(snapshot.last7Days, today) }
+            }
 
-                item(key = "section_habits") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 2.dp, start = 2.dp, end = 2.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Quick Log", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        Text("${snapshot.todayCount} today", color = TextSecondary, fontSize = 12.sp)
-                    }
-                }
-
-                items(habitPairs, key = { pair -> pair.joinToString("_") { it.type.name } }) { pair ->
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1.05f)
+                    .fillMaxHeight(),
+                contentPadding = PaddingValues(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(
+                    items = habitPairs,
+                    key = { pair -> pair.joinToString("_") { it.type.name } },
+                    contentType = { "habit_pair" }
+                ) { pair ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         pair.forEach { habit ->
-                            HabitBentoTile(
+                            HabitMatteTile(
                                 habit = habit,
                                 currentTotal = (snapshot.todayTotals[habit.type] ?: 0).coerceAtLeast(0),
                                 onQuickLog = onQuickLog,
@@ -233,36 +192,95 @@ fun DashboardScreen(
                         if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
                     }
                 }
-
-                item(key = "week") { WeeklyBarChartCard(snapshot.last7Days, today) }
             }
+        }
+    } else {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 104.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item(key = "hdr", contentType = "header") { DashboardHeader(dateKicker, connectedWatches) }
+            item(key = "hero", contentType = "hero") { HeroSummaryCard(config, snapshot, onToggleEngine) }
+
+            item(key = "section_habits", contentType = "section") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, start = 2.dp, end = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Quick Log",
+                        color = TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.2).sp
+                    )
+                    Text(
+                        text = "${snapshot.todayCount} today",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        style = TabularStyle
+                    )
+                }
+            }
+
+            items(
+                items = habitPairs,
+                key = { pair -> pair.joinToString("_") { it.type.name } },
+                contentType = { "habit_pair" }
+            ) { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    pair.forEach { habit ->
+                        HabitMatteTile(
+                            habit = habit,
+                            currentTotal = (snapshot.todayTotals[habit.type] ?: 0).coerceAtLeast(0),
+                            onQuickLog = onQuickLog,
+                            onSubtractHabit = onSubtractHabit,
+                            onRemoveLastEntry = onRemoveLastEntry,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+
+            item(key = "week", contentType = "chart") { WeeklyBarChartCard(snapshot.last7Days, today) }
         }
     }
 }
 
 @Composable
-private fun DashboardHeader(dateSubtitle: String, connectedWatches: List<String>) {
+private fun DashboardHeader(dateKicker: String, connectedWatches: List<String>) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.Bottom
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
+                text = dateKicker,
+                color = TextSecondary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.2.sp
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
                 text = "Today",
                 color = TextPrimary,
-                fontSize = 28.sp,
+                fontSize = 30.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.6).sp
-            )
-            Text(
-                text = dateSubtitle,
-                color = TextSecondary,
-                fontSize = 13.sp
+                letterSpacing = (-0.8).sp
             )
         }
 
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
 
         val isConnected = connectedWatches.isNotEmpty()
         val watchLabel = if (isConnected) {
@@ -272,23 +290,19 @@ private fun DashboardHeader(dateSubtitle: String, connectedWatches: List<String>
         }
 
         Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(SurfaceGlass)
-                .border(0.75.dp, BorderGlass, RoundedCornerShape(50))
-                .padding(horizontal = 12.dp, vertical = 7.dp),
+            modifier = Modifier.padding(bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(7.dp)
+                    .size(6.dp)
                     .clip(CircleShape)
-                    .background(if (isConnected) AccentMint else TextSecondary.copy(alpha = 0.5f))
+                    .background(if (isConnected) AccentMint else TextMuted)
             )
-            Spacer(Modifier.width(7.dp))
+            Spacer(Modifier.width(6.dp))
             Text(
                 text = watchLabel,
-                color = TextPrimary,
+                color = if (isConnected) TextSecondary else TextMuted,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 softWrap = false,
@@ -318,22 +332,22 @@ private fun HeroSummaryCard(
     val standPct = (standVal.toFloat() / standCfg.dailyGoal.coerceAtLeast(1)).coerceIn(0f, 1f)
     val overallPct = (((waterPct + stepsPct + standPct) / 3f) * 100f).toInt()
 
-    val animWater by animateFloatAsState(waterPct, tween(450), label = "pw")
-    val animSteps by animateFloatAsState(stepsPct, tween(450), label = "pst")
-    val animStand by animateFloatAsState(standPct, tween(450), label = "psd")
+    val animWater by animateFloatAsState(waterPct, tween(420, easing = FastOutSlowInEasing), label = "pw")
+    val animSteps by animateFloatAsState(stepsPct, tween(420, easing = FastOutSlowInEasing), label = "pst")
+    val animStand by animateFloatAsState(standPct, tween(420, easing = FastOutSlowInEasing), label = "psd")
 
-    GlassCard(modifier = Modifier.fillMaxWidth()) {
+    PulseCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(18.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
-                    modifier = Modifier.size(120.dp),
+                    modifier = Modifier.size(116.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
-                        val strokeW = 8.dp.toPx()
+                        val strokeW = 7.5.dp.toPx()
                         val gap = 4.dp.toPx()
                         val baseDiameter = size.minDimension - strokeW
                         val cx = size.width / 2f
@@ -346,7 +360,7 @@ private fun HeroSummaryCard(
                             val arcSize = Size(diam, diam)
 
                             drawArc(
-                                color = color.copy(alpha = 0.14f),
+                                color = SurfaceTrack,
                                 startAngle = -90f,
                                 sweepAngle = 360f,
                                 useCenter = false,
@@ -372,16 +386,22 @@ private fun HeroSummaryCard(
                         drawCenteredRing(2, animStand, AccentAmber)
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("$overallPct%", color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                        Text("Goal", color = TextSecondary, fontSize = 10.sp)
+                        Text(
+                            text = "$overallPct%",
+                            color = TextPrimary,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            style = TabularStyle
+                        )
+                        Text("GOAL", color = TextSecondary, fontSize = 9.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
 
-                Spacer(Modifier.width(18.dp))
+                Spacer(Modifier.width(20.dp))
 
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     RingLegendRow("Water", "$waterVal / ${waterCfg.dailyGoal} ml", AccentSky)
                     RingLegendRow("Steps", "$stepsVal / ${stepsCfg.dailyGoal}", AccentMint)
@@ -389,8 +409,8 @@ private fun HeroSummaryCard(
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
-            HorizontalDivider(color = BorderGlass)
+            Spacer(Modifier.height(16.dp))
+            HorizontalDivider(color = DividerHairline)
             Spacer(Modifier.height(12.dp))
 
             Row(
@@ -400,13 +420,13 @@ private fun HeroSummaryCard(
             ) {
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(if (config.enginePaused) Color(0x22F7C664) else Color(0x1F5CE1A6))
+                        .clip(ShapePill)
+                        .background(SurfaceElevated)
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onToggleEngine()
                         }
-                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -417,31 +437,35 @@ private fun HeroSummaryCard(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = if (config.enginePaused) "Paused" else "Engine Active",
-                        color = if (config.enginePaused) AccentAmber else AccentMint,
+                        text = if (config.enginePaused) "Engine Paused" else "Engine Active",
+                        color = TextPrimary,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Medium
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.LocalFireDepartment, null, tint = AccentRose, modifier = Modifier.size(15.dp))
+                        Icon(Icons.Rounded.LocalFireDepartment, null, tint = AccentRose, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("${snapshot.streakDays}d", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("${snapshot.streakDays}d", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, style = TabularStyle)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Speed, null, tint = AccentSky, modifier = Modifier.size(15.dp))
+                        Icon(Icons.Rounded.Speed, null, tint = AccentSky, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(PulseFormat.latency(snapshot.avgLatency), color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(PulseFormat.latency(snapshot.avgLatency), color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, style = TabularStyle)
                     }
                 }
             }
         }
     }
 }
+
 @Composable
-private fun HabitBentoTile(
+private fun HabitMatteTile(
     habit: HabitConfig,
     currentTotal: Int,
     onQuickLog: (HabitConfig) -> Unit,
@@ -451,13 +475,13 @@ private fun HabitBentoTile(
 ) {
     val haptic = LocalHapticFeedback.current
     val progress = (currentTotal.toFloat() / habit.dailyGoal.coerceAtLeast(1)).coerceIn(0f, 1f)
-    val accent = Color(habit.type.accentHex)
+    val accent = habitAccent(habit.type)
     var menuExpanded by remember { mutableStateOf(false) }
 
     Box(modifier = modifier) {
-        GlassCard(
+        PulseCard(
             modifier = Modifier.fillMaxWidth(),
-            cornerRadius = 22.dp,
+            cornerRadius = 20.dp,
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onQuickLog(habit)
@@ -473,37 +497,30 @@ private fun HabitBentoTile(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(accent.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = habitIcon(habit.type),
-                            contentDescription = habit.type.label,
-                            tint = accent,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = habitIcon(habit.type),
+                        contentDescription = habit.type.label,
+                        tint = accent,
+                        modifier = Modifier.size(20.dp)
+                    )
 
                     Text(
                         text = "${habit.intervalMinutes}m",
-                        color = TextSecondary,
+                        color = TextMuted,
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace
                     )
                 }
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
                 Text(
                     text = habit.type.label,
                     color = TextPrimary,
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.2).sp
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(3.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -513,31 +530,32 @@ private fun HabitBentoTile(
                         text = "$currentTotal / ${habit.dailyGoal}",
                         color = TextSecondary,
                         fontSize = 12.sp,
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = FontFamily.Monospace,
+                        style = TabularStyle
                     )
                     Text(
                         text = "+${habit.incrementAmount}",
                         color = accent,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        style = TabularStyle
                     )
                 }
 
                 Spacer(Modifier.height(10.dp))
-                // Lightweight static-Canvas bar (zero Compose animation overhead during scroll!)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color(0xFF23232C))
+                        .height(3.dp)
+                        .clip(ShapePill)
+                        .background(SurfaceTrack)
                 ) {
                     if (progress > 0f) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(progress)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(50))
+                                .clip(ShapePill)
                                 .background(accent)
                         )
                     }
@@ -583,7 +601,7 @@ private fun HabitBentoTile(
 @Composable
 private fun WeeklyBarChartCard(last7Days: List<Pair<LocalDate, Int>>, today: LocalDate) {
     val maxCount = (last7Days.maxOfOrNull { it.second } ?: 1).coerceAtLeast(1)
-    GlassCard(modifier = Modifier.fillMaxWidth()) {
+    PulseCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(18.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -591,17 +609,17 @@ private fun WeeklyBarChartCard(last7Days: List<Pair<LocalDate, Int>>, today: Loc
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Weekly Activity", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text("${last7Days.sumOf { it.second }} logged", color = TextSecondary, fontSize = 12.sp)
+                Text("${last7Days.sumOf { it.second }} logged", color = TextSecondary, fontSize = 12.sp, style = TabularStyle)
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(62.dp)
+                    .height(60.dp)
             ) {
                 val barCount = last7Days.size
                 val slotW = size.width / barCount
-                val barW = slotW * 0.38f
+                val barW = slotW * 0.34f
                 last7Days.forEachIndexed { idx, (day, count) ->
                     val ratio = if (count == 0) 0.10f else (count.toFloat() / maxCount.toFloat()).coerceIn(0.20f, 1f)
                     val barH = size.height * ratio
@@ -609,10 +627,10 @@ private fun WeeklyBarChartCard(last7Days: List<Pair<LocalDate, Int>>, today: Loc
                     val y = size.height - barH
                     val isToday = day == today
                     drawRoundRect(
-                        color = if (isToday) AccentSky else Color(0xFF252530),
+                        color = if (isToday) TextPrimary else SurfaceTrack,
                         topLeft = Offset(x, y),
                         size = Size(barW, barH),
-                        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                        cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx())
                     )
                 }
             }
@@ -622,8 +640,8 @@ private fun WeeklyBarChartCard(last7Days: List<Pair<LocalDate, Int>>, today: Loc
                     val isToday = day == today
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         Text(
-                            text = day.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.US),
-                            color = if (isToday) AccentSky else TextSecondary,
+                            text = day.dayOfWeek.getDisplayName(JavaTextStyle.NARROW, Locale.US),
+                            color = if (isToday) TextPrimary else TextMuted,
                             fontSize = 11.sp,
                             fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium
                         )
@@ -637,11 +655,11 @@ private fun WeeklyBarChartCard(last7Days: List<Pair<LocalDate, Int>>, today: Loc
 @Composable
 private fun RingLegendRow(label: String, value: String, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(color))
-        Spacer(Modifier.width(9.dp))
+        Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(10.dp))
         Column {
             Text(label, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            Text(value, color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+            Text(value, color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace, style = TabularStyle)
         }
     }
 }

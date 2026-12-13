@@ -9,11 +9,9 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Build
 import android.os.Bundle
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,8 +34,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -104,9 +103,9 @@ class NudgeActivity : ComponentActivity(), SensorEventListener {
                 NudgeOverlayScreen(
                     habitType = habitType,
                     incrementLabel = if (habitType == HabitType.STEPS && sensorActive) {
-                        "$walkedSteps / $targetSteps steps (auto-tracking)"
+                        "$walkedSteps / $targetSteps steps"
                     } else {
-                        "+${habitCfg.incrementAmount} ${habitType.unit}"
+                        "+${habitCfg.incrementAmount} ${habitType.unitFor(habitCfg.incrementAmount)}"
                     },
                     stepProgress = if (habitType == HabitType.STEPS && sensorActive) {
                         (walkedSteps.toFloat() / targetSteps.toFloat()).coerceIn(0f, 1f)
@@ -207,7 +206,9 @@ class NudgeActivity : ComponentActivity(), SensorEventListener {
             Manifest.permission.ACTIVITY_RECOGNITION
         ) == PackageManager.PERMISSION_GRANTED
 
-    private fun triggerHapticPulse(celebration: Boolean) { WearHaptics.playNudge(this, celebration = celebration) }
+    private fun triggerHapticPulse(celebration: Boolean) {
+        WearHaptics.playNudge(this, celebration = celebration)
+    }
 }
 
 @Composable
@@ -219,15 +220,19 @@ private fun NudgeOverlayScreen(
     onSnooze: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val accent = Color(habitType.accentHex)
+    val accent = when (habitType) {
+        HabitType.WATER -> Color(0xFF38BDF8)
+        HabitType.STAND -> Color(0xFFFBBF24)
+        HabitType.STEPS -> Color(0xFF34D399)
+        HabitType.EYE_REST -> Color(0xFFA78BFA)
+        HabitType.POSTURE -> Color(0xFFFB7185)
+        HabitType.STRETCH -> Color(0xFF2DD4BF)
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(accent.copy(alpha = 0.28f), Color(0xFF06090F))
-                )
-            ),
+            .background(Color.Black),
         contentAlignment = Alignment.Center
     ) {
         if (stepProgress != null) {
@@ -237,9 +242,16 @@ private fun NudgeOverlayScreen(
                     .fillMaxSize()
                     .padding(4.dp),
                 indicatorColor = accent,
-                trackColor = Color(0xFF1E293B),
-                strokeWidth = 5.dp
+                trackColor = Color(0xFF222228),
+                strokeWidth = 4.dp
             )
+        } else {
+            Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
+                drawCircle(
+                    color = accent.copy(alpha = 0.25f),
+                    style = Stroke(width = 2.dp.toPx())
+                )
+            }
         }
 
         Column(
@@ -250,14 +262,14 @@ private fun NudgeOverlayScreen(
             Text(
                 text = habitType.label.uppercase(),
                 color = accent,
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.4.sp
             )
             Spacer(Modifier.height(6.dp))
             Text(
                 text = habitType.shortPrompt,
-                color = Color.White,
+                color = Color(0xFFF5F5F7),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center
@@ -265,9 +277,10 @@ private fun NudgeOverlayScreen(
             Spacer(Modifier.height(4.dp))
             Text(
                 text = incrementLabel,
-                color = Color(0xFF94A3B8),
-                fontSize = 11.sp,
-                textAlign = TextAlign.Center
+                color = Color(0xFF8E8E93),
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center,
+                style = TextStyle(fontFeatureSettings = "tnum")
             )
             Spacer(Modifier.height(14.dp))
             Row(
@@ -277,7 +290,10 @@ private fun NudgeOverlayScreen(
                 Button(
                     onClick = onDismiss,
                     modifier = Modifier.size(40.dp),
-                    colors = ButtonDefaults.secondaryButtonColors(backgroundColor = Color(0xFF1E293B))
+                    colors = ButtonDefaults.secondaryButtonColors(
+                        backgroundColor = Color(0xFF1C1C21),
+                        contentColor = Color(0xFFF5F5F7)
+                    )
                 ) {
                     Icon(Icons.Rounded.Close, contentDescription = "Dismiss", modifier = Modifier.size(18.dp))
                 }
@@ -287,7 +303,7 @@ private fun NudgeOverlayScreen(
                     modifier = Modifier.size(54.dp),
                     colors = ButtonDefaults.primaryButtonColors(
                         backgroundColor = accent,
-                        contentColor = Color(0xFF06090F)
+                        contentColor = Color.Black
                     )
                 ) {
                     Icon(Icons.Rounded.Check, contentDescription = "Done", modifier = Modifier.size(26.dp))
@@ -296,7 +312,10 @@ private fun NudgeOverlayScreen(
                 Button(
                     onClick = onSnooze,
                     modifier = Modifier.size(40.dp),
-                    colors = ButtonDefaults.secondaryButtonColors(backgroundColor = Color(0xFF1E293B))
+                    colors = ButtonDefaults.secondaryButtonColors(
+                        backgroundColor = Color(0xFF1C1C21),
+                        contentColor = Color(0xFFF5F5F7)
+                    )
                 ) {
                     Icon(Icons.Rounded.Snooze, contentDescription = "Snooze 10m", modifier = Modifier.size(18.dp))
                 }

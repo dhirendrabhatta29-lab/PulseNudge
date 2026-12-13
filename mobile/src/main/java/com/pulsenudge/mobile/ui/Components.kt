@@ -10,8 +10,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.AccessibilityNew
-import androidx.compose.material.icons.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.WaterDrop
@@ -20,34 +20,41 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pulsenudge.common.HabitType
 
+val ShapeCardLarge = RoundedCornerShape(24.dp)
+val ShapeCardMedium = RoundedCornerShape(20.dp)
+val ShapePill = RoundedCornerShape(50)
+
 @Composable
-fun ExpressiveBackdrop(modifier: Modifier = Modifier) {
+fun MatteBackdrop(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(BgDeep)
+            .background(BgCanvas)
     )
 }
 
-private val DefaultCardBorder = BorderStroke(0.75.dp, BorderGlass)
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun GlassCard(
+fun PulseCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     cornerRadius: Dp = 24.dp,
-    containerColor: Color = SurfaceGlass,
-    border: BorderStroke? = DefaultCardBorder,
+    shape: Shape = when (cornerRadius) {
+        24.dp -> ShapeCardLarge
+        20.dp -> ShapeCardMedium
+        else -> RoundedCornerShape(cornerRadius)
+    },
+    containerColor: Color = SurfaceCard,
+    border: BorderStroke? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(cornerRadius)
     val interactiveMod = if (onClick != null || onLongClick != null) {
         modifier
             .clip(shape)
@@ -72,8 +79,17 @@ fun GlassCard(
 fun habitIcon(type: HabitType): ImageVector = when (type) {
     HabitType.WATER -> Icons.Rounded.WaterDrop
     HabitType.STAND -> Icons.Rounded.AccessibilityNew
-    HabitType.STEPS -> Icons.Rounded.DirectionsWalk
+    HabitType.STEPS -> Icons.AutoMirrored.Rounded.DirectionsWalk
     HabitType.EYE_REST -> Icons.Rounded.Visibility
     HabitType.POSTURE -> Icons.Rounded.SelfImprovement
     HabitType.STRETCH -> Icons.Rounded.SelfImprovement
+}
+
+fun habitAccent(type: HabitType): Color = when (type) {
+    HabitType.WATER -> AccentSky
+    HabitType.STAND -> AccentAmber
+    HabitType.STEPS -> AccentMint
+    HabitType.EYE_REST -> AccentViolet
+    HabitType.POSTURE -> AccentRose
+    HabitType.STRETCH -> AccentTeal
 }

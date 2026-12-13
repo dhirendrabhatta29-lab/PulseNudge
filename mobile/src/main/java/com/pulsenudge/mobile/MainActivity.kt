@@ -6,21 +6,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,6 +26,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -42,11 +39,9 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,10 +52,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulsenudge.common.DeviceSource
 import com.pulsenudge.common.HabitLogEntry
@@ -70,18 +64,15 @@ import com.pulsenudge.mobile.data.HabitLogEntity
 import com.pulsenudge.mobile.data.PhoneConfigStore
 import com.pulsenudge.mobile.data.PulseNudgeDatabase
 import com.pulsenudge.mobile.sync.PhoneSyncManager
-import com.pulsenudge.mobile.ui.AccentSky
 import com.pulsenudge.mobile.ui.ActivityLogScreen
-import com.pulsenudge.mobile.ui.BgDeep
-import com.pulsenudge.mobile.ui.BorderGlass
-import com.pulsenudge.mobile.ui.BorderSpecHighlight
+import com.pulsenudge.mobile.ui.BgCanvas
 import com.pulsenudge.mobile.ui.CalendarScreen
 import com.pulsenudge.mobile.ui.DashboardScreen
-import com.pulsenudge.mobile.ui.ExpressiveBackdrop
+import com.pulsenudge.mobile.ui.MatteBackdrop
 import com.pulsenudge.mobile.ui.PulseNudgeTheme
 import com.pulsenudge.mobile.ui.SettingsScreen
-import com.pulsenudge.mobile.ui.SurfaceElevated
-import com.pulsenudge.mobile.ui.TextSecondary
+import com.pulsenudge.mobile.ui.SurfaceTrack
+import com.pulsenudge.mobile.ui.TextPrimary
 import com.pulsenudge.mobile.ui.buildCsv
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -90,6 +81,14 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+
+private val NavBarBg = Color(0xFF16161A)
+private val NavPillActive = Color(0xFF26262E)
+private val NavIconInactive = Color(0xFF6E6E77)
+private val NavCapsuleShape = RoundedCornerShape(50)
+private val NavItemShape = RoundedCornerShape(50)
+private val RailShape = RoundedCornerShape(26.dp)
+private val RailItemShape = RoundedCornerShape(16.dp)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -105,7 +104,7 @@ class MainActivity : ComponentActivity() {
             PulseNudgeTheme {
                 val scope = rememberCoroutineScope()
                 val snackbarHostState = remember { SnackbarHostState() }
-                var selectedTab by remember { mutableIntStateOf(0) }
+                val pagerState = rememberPagerState(pageCount = { 4 })
 
                 var config by remember { mutableStateOf(configStore.load()) }
                 var connectedWatches by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -149,18 +148,15 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    val isWide = maxWidth >= 600.dp
+                val isWide = LocalConfiguration.current.screenWidthDp >= 600
 
-                    ExpressiveBackdrop()
+                Box(modifier = Modifier.fillMaxSize()) {
+                    MatteBackdrop()
 
-                    val tabContent: @Composable (Modifier) -> Unit = { mod ->
-                        AnimatedContent(
-                            targetState = selectedTab,
-                            transitionSpec = {
-                                fadeIn(tween(95)) togetherWith fadeOut(tween(65))
-                            },
-                            label = "studioTab",
+                    val pagerContent: @Composable (Modifier) -> Unit = { mod ->
+                        HorizontalPager(
+                            state = pagerState,
+                            beyondViewportPageCount = 1,
                             modifier = mod
                         ) { tab ->
                             when (tab) {
@@ -330,33 +326,33 @@ class MainActivity : ComponentActivity() {
                                 .navigationBarsPadding()
                                 .displayCutoutPadding()
                         ) {
-                            FloatingSideNavRail(
-                                selectedTab = selectedTab,
-                                onSelect = { selectedTab = it },
+                            IconOnlySideNavRail(
+                                selectedTab = pagerState.currentPage,
+                                onSelect = { idx -> scope.launch { pagerState.animateScrollToPage(idx) } },
                                 modifier = Modifier
                                     .fillMaxHeight()
                                     .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
                             )
-                            tabContent(Modifier.weight(1f).fillMaxHeight())
+                            pagerContent(Modifier.weight(1f).fillMaxHeight())
                         }
                     } else {
-                        tabContent(Modifier.fillMaxSize().statusBarsPadding())
+                        pagerContent(Modifier.fillMaxSize().statusBarsPadding())
 
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .height(112.dp)
+                                .height(72.dp)
                                 .background(
                                     Brush.verticalGradient(
-                                        colors = listOf(Color.Transparent, BgDeep.copy(alpha = 0.94f), BgDeep)
+                                        colors = listOf(Color.Transparent, BgCanvas.copy(alpha = 0.92f), BgCanvas)
                                     )
                                 )
                         )
 
-                        FloatingExpressiveNavBar(
-                            selectedTab = selectedTab,
-                            onSelect = { selectedTab = it },
+                        IconOnlyBottomNavBar(
+                            selectedTab = pagerState.currentPage,
+                            onSelect = { idx -> scope.launch { pagerState.animateScrollToPage(idx) } },
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .navigationBarsPadding()
@@ -369,7 +365,7 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
-                            .padding(bottom = if (isWide) 16.dp else 82.dp)
+                            .padding(bottom = if (isWide) 16.dp else 78.dp)
                     )
                 }
             }
@@ -377,102 +373,109 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private val NavDestinations = listOf(
+    Triple(0, "Today", Icons.Rounded.Dashboard),
+    Triple(1, "Calendar", Icons.Rounded.CalendarMonth),
+    Triple(2, "Log", Icons.Rounded.TableChart),
+    Triple(3, "Settings", Icons.Rounded.Tune)
+)
+
 @Composable
-private fun FloatingSideNavRail(
+private fun IconOnlySideNavRail(
     selectedTab: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
-    val items = listOf(
-        Triple(0, "Today", Icons.Rounded.Dashboard),
-        Triple(1, "Calendar", Icons.Rounded.CalendarMonth),
-        Triple(2, "Log", Icons.Rounded.TableChart),
-        Triple(3, "Settings", Icons.Rounded.Tune)
-    )
 
     Column(
         modifier = modifier
-            .width(66.dp)
-            .clip(RoundedCornerShape(28.dp))
-            .background(SurfaceElevated)
-            .border(0.75.dp, BorderSpecHighlight, RoundedCornerShape(28.dp))
-            .padding(vertical = 12.dp),
+            .width(58.dp)
+            .clip(RailShape)
+            .background(NavBarBg)
+            .border(1.dp, SurfaceTrack, RailShape)
+            .padding(vertical = 10.dp),
         verticalArrangement = Arrangement.SpaceEvenly,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        items.forEach { (idx, label, icon) ->
+        NavDestinations.forEach { (idx, label, icon) ->
             val selected = selectedTab == idx
-            val pillBg by animateColorAsState(if (selected) AccentSky.copy(alpha = 0.2f) else Color.Transparent, label = "railBg")
-            val tint by animateColorAsState(if (selected) AccentSky else TextSecondary, label = "railTint")
+            val pillBg by animateColorAsState(
+                targetValue = if (selected) NavPillActive else Color.Transparent,
+                animationSpec = tween(160),
+                label = "railBg"
+            )
+            val tint by animateColorAsState(
+                targetValue = if (selected) TextPrimary else NavIconInactive,
+                animationSpec = tween(160),
+                label = "railTint"
+            )
 
-            Column(
+            Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(18.dp))
+                    .size(42.dp)
+                    .clip(RailItemShape)
                     .background(pillBg)
-                    .clickable {
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onSelect(idx)
-                    }
-                    .padding(horizontal = 10.dp, vertical = 9.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    },
+                contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.height(3.dp))
-                Text(label, color = tint, fontSize = 9.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
             }
         }
     }
 }
 
 @Composable
-private fun FloatingExpressiveNavBar(
+private fun IconOnlyBottomNavBar(
     selectedTab: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
-    val items = listOf(
-        Triple(0, "Today", Icons.Rounded.Dashboard),
-        Triple(1, "Calendar", Icons.Rounded.CalendarMonth),
-        Triple(2, "Log", Icons.Rounded.TableChart),
-        Triple(3, "Settings", Icons.Rounded.Tune)
-    )
 
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(50))
-            .background(SurfaceElevated)
-            .border(
-                0.75.dp,
-                Brush.verticalGradient(listOf(BorderSpecHighlight, BorderGlass)),
-                RoundedCornerShape(50)
-            )
-            .padding(horizontal = 8.dp, vertical = 7.dp),
+            .clip(NavCapsuleShape)
+            .background(NavBarBg)
+            .border(1.dp, SurfaceTrack, NavCapsuleShape)
+            .padding(horizontal = 6.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        items.forEach { (idx, label, icon) ->
+        NavDestinations.forEach { (idx, label, icon) ->
             val selected = selectedTab == idx
-            val pillBg by animateColorAsState(if (selected) AccentSky.copy(alpha = 0.2f) else Color.Transparent, label = "navPill")
-            val tint by animateColorAsState(if (selected) AccentSky else TextSecondary, label = "navTint")
+            val pillBg by animateColorAsState(
+                targetValue = if (selected) NavPillActive else Color.Transparent,
+                animationSpec = tween(160),
+                label = "navPill"
+            )
+            val tint by animateColorAsState(
+                targetValue = if (selected) TextPrimary else NavIconInactive,
+                animationSpec = tween(160),
+                label = "navTint"
+            )
 
-            Row(
+            Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
+                    .size(width = 50.dp, height = 42.dp)
+                    .clip(NavItemShape)
                     .background(pillBg)
-                    .clickable {
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onSelect(idx)
-                    }
-                    .padding(horizontal = if (selected) 15.dp else 13.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    },
+                contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
-                if (selected) {
-                    Spacer(Modifier.width(6.dp))
-                    Text(label, color = tint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                }
+                Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
             }
         }
     }

@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -29,10 +28,8 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Today
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,11 +39,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -63,6 +63,9 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private val DayCellShape = RoundedCornerShape(12.dp)
+private val TabularStyle = TextStyle(fontFeatureSettings = "tnum")
 
 @Composable
 fun CalendarScreen(
@@ -98,72 +101,21 @@ fun CalendarScreen(
         }
     }
     val goalsMetCount = enabledHabits.count { h -> (selectedTotals[h.type] ?: 0) >= h.dailyGoal }
+    val isWide = LocalConfiguration.current.screenWidthDp >= 600
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val isWide = maxWidth >= 600.dp
-
-        if (isWide) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                LazyColumn(
-                    modifier = Modifier.weight(1.0f).fillMaxHeight(),
-                    contentPadding = PaddingValues(bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    item(key = "chdr") {
-                        CalendarHeader(
-                            showTodayJump = selectedDate != today || currentMonth != YearMonth.from(today),
-                            onJumpToday = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                currentMonth = YearMonth.from(today)
-                                selectedDate = today
-                            }
-                        )
-                    }
-                    item(key = "grid") {
-                        MonthDotGridCard(
-                            currentMonth = currentMonth,
-                            selectedDate = selectedDate,
-                            today = today,
-                            enabledHabits = enabledHabits,
-                            dailyTotals = dailyTotals,
-                            onPrevMonth = { currentMonth = currentMonth.minusMonths(1) },
-                            onNextMonth = { currentMonth = currentMonth.plusMonths(1) },
-                            onSelectDate = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                selectedDate = it
-                            }
-                        )
-                    }
-                }
-
-                LazyColumn(
-                    modifier = Modifier.weight(1.0f).fillMaxHeight(),
-                    contentPadding = PaddingValues(bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    item(key = "sum") { SelectedDaySummaryCard(selectedDateLabel, goalsMetCount, enabledHabits.size) }
-                    items(enabledHabits, key = { it.type.name }) { habit ->
-                        HabitDotMatrixCard(
-                            habit = habit,
-                            done = (selectedTotals[habit.type] ?: 0).coerceAtLeast(0),
-                            canLog = !selectedDate.isAfter(today),
-                            onLog = { onLogForDate(habit, selectedDate) }
-                        )
-                    }
-                }
-            }
-        } else {
+    if (isWide) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 108.dp),
+                modifier = Modifier.weight(1.0f).fillMaxHeight(),
+                contentPadding = PaddingValues(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item(key = "chdr") {
+                item(key = "chdr", contentType = "header") {
                     CalendarHeader(
                         showTodayJump = selectedDate != today || currentMonth != YearMonth.from(today),
                         onJumpToday = {
@@ -173,7 +125,7 @@ fun CalendarScreen(
                         }
                     )
                 }
-                item(key = "grid") {
+                item(key = "grid", contentType = "grid") {
                     MonthDotGridCard(
                         currentMonth = currentMonth,
                         selectedDate = selectedDate,
@@ -188,15 +140,63 @@ fun CalendarScreen(
                         }
                     )
                 }
-                item(key = "sum") { SelectedDaySummaryCard(selectedDateLabel, goalsMetCount, enabledHabits.size) }
-                items(enabledHabits, key = { it.type.name }) { habit ->
-                    HabitDotMatrixCard(
+            }
+
+            LazyColumn(
+                modifier = Modifier.weight(1.0f).fillMaxHeight(),
+                contentPadding = PaddingValues(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item(key = "sum", contentType = "summary") { SelectedDaySummaryCard(selectedDateLabel, goalsMetCount, enabledHabits.size) }
+                items(enabledHabits, key = { it.type.name }, contentType = { "habit_row" }) { habit ->
+                    HabitSegmentedCard(
                         habit = habit,
                         done = (selectedTotals[habit.type] ?: 0).coerceAtLeast(0),
                         canLog = !selectedDate.isAfter(today),
                         onLog = { onLogForDate(habit, selectedDate) }
                     )
                 }
+            }
+        }
+    } else {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 104.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item(key = "chdr", contentType = "header") {
+                CalendarHeader(
+                    showTodayJump = selectedDate != today || currentMonth != YearMonth.from(today),
+                    onJumpToday = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        currentMonth = YearMonth.from(today)
+                        selectedDate = today
+                    }
+                )
+            }
+            item(key = "grid", contentType = "grid") {
+                MonthDotGridCard(
+                    currentMonth = currentMonth,
+                    selectedDate = selectedDate,
+                    today = today,
+                    enabledHabits = enabledHabits,
+                    dailyTotals = dailyTotals,
+                    onPrevMonth = { currentMonth = currentMonth.minusMonths(1) },
+                    onNextMonth = { currentMonth = currentMonth.plusMonths(1) },
+                    onSelectDate = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        selectedDate = it
+                    }
+                )
+            }
+            item(key = "sum", contentType = "summary") { SelectedDaySummaryCard(selectedDateLabel, goalsMetCount, enabledHabits.size) }
+            items(enabledHabits, key = { it.type.name }, contentType = { "habit_row" }) { habit ->
+                HabitSegmentedCard(
+                    habit = habit,
+                    done = (selectedTotals[habit.type] ?: 0).coerceAtLeast(0),
+                    canLog = !selectedDate.isAfter(today),
+                    onLog = { onLogForDate(habit, selectedDate) }
+                )
             }
         }
     }
@@ -207,24 +207,38 @@ private fun CalendarHeader(showTodayJump: Boolean, onJumpToday: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.Bottom
     ) {
         Column {
-            Text("Calendar", color = TextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
-            Text("Daily history & goal deficits", color = TextSecondary, fontSize = 13.sp)
+            Text(
+                text = "HISTORY",
+                color = TextSecondary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.2.sp
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "Calendar",
+                color = TextPrimary,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.8).sp
+            )
         }
         if (showTodayJump) {
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(AccentSky.copy(alpha = 0.16f))
+                    .padding(bottom = 4.dp)
+                    .clip(ShapePill)
+                    .background(SurfaceElevated)
                     .clickable(onClick = onJumpToday)
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Rounded.Today, null, tint = AccentSky, modifier = Modifier.size(14.dp))
+                Icon(Icons.Rounded.Today, null, tint = TextPrimary, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(5.dp))
-                Text("Today", color = AccentSky, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("Today", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -250,7 +264,7 @@ private fun MonthDotGridCard(
     val totalCells = ((startOffset + daysInMonth + 6) / 7) * 7
     val shownHabits = remember(enabledHabits) { enabledHabits.take(6) }
 
-    GlassCard(modifier = Modifier.fillMaxWidth()) {
+    PulseCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -260,7 +274,7 @@ private fun MonthDotGridCard(
                 IconButton(onClick = onPrevMonth) {
                     Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous Month", tint = TextPrimary)
                 }
-                Text(monthTitle, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(monthTitle, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 IconButton(onClick = onNextMonth) {
                     Icon(Icons.Rounded.ChevronRight, contentDescription = "Next Month", tint = TextPrimary)
                 }
@@ -268,7 +282,14 @@ private fun MonthDotGridCard(
 
             Row(modifier = Modifier.fillMaxWidth()) {
                 listOf("S", "M", "T", "W", "T", "F", "S").forEach { d ->
-                    Text(d, color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    Text(
+                        text = d,
+                        color = TextMuted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
             Spacer(Modifier.height(6.dp))
@@ -298,7 +319,7 @@ private fun MonthDotGridCard(
                 Spacer(Modifier.height(4.dp))
             }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center,
@@ -306,9 +327,9 @@ private fun MonthDotGridCard(
             ) {
                 LegendDot(AccentSky, "Goal Met")
                 Spacer(Modifier.width(14.dp))
-                LegendDot(AccentSky.copy(alpha = 0.42f), "Partial")
+                LegendDot(AccentSky.copy(alpha = 0.45f), "Partial")
                 Spacer(Modifier.width(14.dp))
-                LegendDot(Color(0xFF282834), "Missed")
+                LegendDot(SurfaceTrack, "Missed")
             }
         }
     }
@@ -326,22 +347,22 @@ private fun CalendarDayDotCell(
     modifier: Modifier = Modifier
 ) {
     val bgColor = when {
-        isSelected -> AccentSky.copy(alpha = 0.22f)
-        isToday -> Color(0x14FFFFFF)
+        isSelected -> TextPrimary
+        isToday -> SurfaceElevated
         else -> Color.Transparent
     }
-    val borderColor = when {
-        isSelected -> AccentSky
-        isToday -> Color(0x38FFFFFF)
-        else -> Color.Transparent
+    val borderMod = if (!isSelected && isToday) {
+        Modifier.border(1.dp, SurfaceTrack, DayCellShape)
+    } else {
+        Modifier
     }
 
     Column(
         modifier = modifier
             .aspectRatio(0.92f)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(DayCellShape)
             .background(bgColor)
-            .border(if (isSelected || isToday) 1.dp else 0.dp, borderColor, RoundedCornerShape(12.dp))
+            .then(borderMod)
             .clickable(onClick = onClick)
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -350,15 +371,15 @@ private fun CalendarDayDotCell(
         Text(
             text = dayNum.toString(),
             color = when {
-                isSelected -> Color.White
-                isFuture -> TextSecondary.copy(alpha = 0.4f)
+                isSelected -> BgCanvas
+                isFuture -> TextMuted
                 else -> TextPrimary
             },
             fontSize = 12.sp,
-            fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium
+            fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium,
+            style = TabularStyle
         )
 
-        // Single ultra-fast Canvas draws all 6 habit dots (1 composable instead of 10!)
         Canvas(
             modifier = Modifier
                 .width(22.dp)
@@ -374,11 +395,12 @@ private fun CalendarDayDotCell(
                 val col = idx % 3
                 val row = idx / 3
                 val amt = dayMap[h.type] ?: 0
+                val accent = habitAccent(h.type)
                 val dotColor = when {
-                    isFuture -> Color(0x228E8E98)
-                    amt >= h.dailyGoal -> Color(h.type.accentHex)
-                    amt > 0 -> Color(h.type.accentHex).copy(alpha = 0.42f)
-                    else -> Color(0xFF282834)
+                    isFuture -> if (isSelected) Color(0x3309090B) else Color(0xFF1C1C22)
+                    amt >= h.dailyGoal -> if (isSelected) BgCanvas else accent
+                    amt > 0 -> if (isSelected) BgCanvas.copy(alpha = 0.45f) else accent.copy(alpha = 0.45f)
+                    else -> if (isSelected) Color(0x2209090B) else SurfaceTrack
                 }
                 drawCircle(
                     color = dotColor,
@@ -392,7 +414,7 @@ private fun CalendarDayDotCell(
 
 @Composable
 private fun SelectedDaySummaryCard(label: String, metCount: Int, totalHabits: Int) {
-    GlassCard(modifier = Modifier.fillMaxWidth()) {
+    PulseCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -401,23 +423,24 @@ private fun SelectedDaySummaryCard(label: String, metCount: Int, totalHabits: In
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text(label, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Text("$metCount of $totalHabits goals hit", color = TextSecondary, fontSize = 12.sp)
+                Text(label, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("$metCount of $totalHabits goals hit", color = TextSecondary, fontSize = 12.sp, style = TabularStyle)
             }
             val pct = if (totalHabits == 0) 0 else (metCount * 100) / totalHabits
             Text(
                 text = "$pct%",
-                color = if (pct == 100) AccentMint else AccentSky,
+                color = if (pct == 100) AccentMint else TextPrimary,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace
+                fontFamily = FontFamily.Monospace,
+                style = TabularStyle
             )
         }
     }
 }
 
 @Composable
-private fun HabitDotMatrixCard(
+private fun HabitSegmentedCard(
     habit: HabitConfig,
     done: Int,
     canLog: Boolean,
@@ -427,35 +450,33 @@ private fun HabitDotMatrixCard(
     val goal = habit.dailyGoal.coerceAtLeast(1)
     val missed = (goal - done).coerceAtLeast(0)
     val pct = (done.toFloat() / goal.toFloat()).coerceIn(0f, 1f)
-    val accent = Color(habit.type.accentHex)
-    val filledDots = (pct * 12f).toInt().coerceIn(0, 12)
+    val accent = habitAccent(habit.type)
+    val filledSegments = (pct * 10f).toInt().coerceIn(0, 10)
 
-    GlassCard(modifier = Modifier.fillMaxWidth()) {
+    PulseCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(habitIcon(habit.type), null, tint = accent, modifier = Modifier.size(18.dp))
-                }
-                Spacer(Modifier.width(10.dp))
+                Icon(habitIcon(habit.type), null, tint = accent, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(habit.type.label, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text("$done / $goal ${habit.type.unit}", color = TextSecondary, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                    Text(
+                        text = "$done / $goal ${habit.type.unit}",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace,
+                        style = TabularStyle
+                    )
                 }
 
                 if (missed == 0) {
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(AccentMint.copy(alpha = 0.16f))
+                            .clip(ShapePill)
+                            .background(AccentMint.copy(alpha = 0.14f))
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -466,58 +487,52 @@ private fun HabitDotMatrixCard(
                 } else {
                     Text(
                         text = "Missed $missed ${habit.type.unitFor(missed)}",
-                        color = AccentRose,
+                        color = TextSecondary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(AccentRose.copy(alpha = 0.14f))
-                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                            .clip(ShapePill)
+                            .background(SurfaceElevated)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
 
                 if (canLog) {
-                    Spacer(Modifier.width(6.dp))
-                    FilledTonalIconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onLog()
-                        },
-                        modifier = Modifier.size(30.dp),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = accent.copy(alpha = 0.16f),
-                            contentColor = accent
-                        )
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(SurfaceElevated)
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onLog()
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Log", modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Add, contentDescription = "Log", tint = TextPrimary, modifier = Modifier.size(16.dp))
                     }
                 }
             }
 
             Spacer(Modifier.height(12.dp))
-            // Single Canvas 12-dot progress strip (zero composable bloat!)
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(14.dp)
+                    .height(6.dp)
             ) {
-                val count = 12
-                val radius = 5.5.dp.toPx()
-                val step = (size.width - radius * 2f) / (count - 1)
-                val cy = size.height / 2f
-                for (i in 0 until count) {
-                    val cx = radius + i * step
-                    if (i < filledDots) {
-                        drawCircle(color = accent, radius = radius, center = Offset(cx, cy))
-                    } else {
-                        drawCircle(color = Color(0xFF1F1F28), radius = radius * 0.85f, center = Offset(cx, cy))
-                        drawCircle(
-                            color = Color(0x28FFFFFF),
-                            radius = radius * 0.85f,
-                            center = Offset(cx, cy),
-                            style = Stroke(width = 0.8.dp.toPx())
-                        )
-                    }
+                val segments = 10
+                val gap = 4.dp.toPx()
+                val segWidth = (size.width - gap * (segments - 1)) / segments
+                val corner = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                for (i in 0 until segments) {
+                    val x = i * (segWidth + gap)
+                    drawRoundRect(
+                        color = if (i < filledSegments) accent else SurfaceTrack,
+                        topLeft = Offset(x, 0f),
+                        size = Size(segWidth, size.height),
+                        cornerRadius = corner
+                    )
                 }
             }
         }
@@ -527,7 +542,7 @@ private fun HabitDotMatrixCard(
 @Composable
 private fun LegendDot(color: Color, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(color))
+        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(color))
         Spacer(Modifier.width(5.dp))
         Text(label, color = TextSecondary, fontSize = 10.sp)
     }
