@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.pulsenudge.common.HabitType
 import com.pulsenudge.wear.data.WearPrefs
@@ -49,13 +50,18 @@ class NudgeAlarmReceiver : BroadcastReceiver() {
         }
         nm.createNotificationChannel(channel)
 
+        val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        val wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PulseNudge:AlarmWake")
+        wl.acquire(5_000L)
+
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle(habitType.label)
             .setContentText(habitType.shortPrompt)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setAutoCancel(true)
+            .setOngoing(true)
+            .setAutoCancel(false)
             .setFullScreenIntent(fullScreenPending, true)
             .setContentIntent(fullScreenPending)
             .build()

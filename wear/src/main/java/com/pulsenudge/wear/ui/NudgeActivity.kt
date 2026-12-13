@@ -1,6 +1,7 @@
 package com.pulsenudge.wear.ui
 
 import android.Manifest
+import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.hardware.Sensor
@@ -9,7 +10,9 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -65,9 +68,13 @@ class NudgeActivity : ComponentActivity(), SensorEventListener {
 
     private var sensorManager: SensorManager? = null
     private var stepSensor: Sensor? = null
+    private var accelSensor: Sensor? = null
     private var baselineSteps: Float? = null
     private var targetSteps: Int = 250
     private var walkedSteps by mutableIntStateOf(0)
+    private var activeMotionSec by mutableIntStateOf(0)
+    private val targetMotionSec = 10
+    private var lastMotionTickMs = 0L
     private var sensorActive by mutableStateOf(false)
     private var completedOnce = false
 
@@ -76,10 +83,16 @@ class NudgeActivity : ComponentActivity(), SensorEventListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
         }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                // Keep nudge on screen until Done, Snooze, or Dismiss is tapped
+            }
+        })
 
         val typeName = intent.getStringExtra(NudgeScheduler.EXTRA_HABIT_TYPE) ?: HabitType.WATER.name
         habitType = runCatching { HabitType.valueOf(typeName) }.getOrDefault(HabitType.WATER)
@@ -96,20 +109,29 @@ class NudgeActivity : ComponentActivity(), SensorEventListener {
             sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
             stepSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
             sensorActive = stepSensor != null
+        } else if (habitType == HabitType.STAND || habitType == HabitType.STRETCH) {
+            sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+            accelSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+            sensorActive = accelSensor != null
         }
 
         setContent {
             MaterialTheme {
                 NudgeOverlayScreen(
                     habitType = habitType,
-                    incrementLabel = if (habitType == HabitType.STEPS && sensorActive) {
-                        "$walkedSteps / $targetSteps steps"
-                    } else {
-                        "+${habitCfg.incrementAmount} ${habitType.unitFor(habitCfg.incrementAmount)}"
+                    incrementLabel = when {
+                        habitType == HabitType.STEPS && sensorActive -> "$walkedSteps / $targetSteps steps"
+                        (habitType == HabitType.STAND || habitType == HabitType.STRETCH) && sensorActive ->
+                            "Stand & move ($activeMotionSec/${targetMotionSec}s)"
+                        else -> "+${habitCfg.incrementAmount} ${habitType.unitFor(habitCfg.incrementAmount)}"
                     },
-                    stepProgress = if (habitType == HabitType.STEPS && sensorActive) {
-                        (walkedSteps.toFloat() / targetSteps.toFloat()).coerceIn(0f, 1f)
-                    } else null,
+                    stepProgress = when {
+                        habitType == HabitType.STEPS && sensorActive ->
+                            (walkedSteps.toFloat() / targetSteps.toFloat()).coerceIn(0f, 1f)
+                        (habitType == HabitType.STAND || habitType == HabitType.STRETCH) && sensorActive ->
+                            (activeMotionSec.toFloat() / targetMotionSec.toFloat()).coerceIn(0f, 1f)
+                        else -> null
+                    },
                     onDone = {
                         val loggedAmount = if (habitType == HabitType.STEPS && walkedSteps > 0) {
                             walkedSteps
@@ -119,6 +141,7 @@ class NudgeActivity : ComponentActivity(), SensorEventListener {
                         completeAndFinish(loggedAmount)
                     },
                     onSnooze = {
+                        cancelOngoingNotification()
                         NudgeScheduler.scheduleNext(this, habitCfg, config, overrideDelayMinutes = 10)
                         lifecycleScope.launch {
                             WearSyncManager(this@NudgeActivity).pushLog(
@@ -134,6 +157,7 @@ class NudgeActivity : ComponentActivity(), SensorEventListener {
                         }
                     },
                     onDismiss = {
+                        cancelOngoingNotification()
                         lifecycleScope.launch {
                             WearSyncManager(this@NudgeActivity).pushLog(
                                 HabitLogEntry(
@@ -157,6 +181,9 @@ class NudgeActivity : ComponentActivity(), SensorEventListener {
         stepSensor?.let { sensor ->
             sensorManager?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
         }
+        accelSensor?.let { sensor ->
+            sensorManager?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
+        }
     }
 
     override fun onPause() {
@@ -165,16 +192,37 @@ class NudgeActivity : ComponentActivity(), SensorEventListener {
     }
 
     override fun onSensorChanged(event: SensorEvent) {
-        if (event.sensor.type != Sensor.TYPE_STEP_COUNTER) return
-        val totalSinceBoot = event.values.firstOrNull() ?: return
-        if (baselineSteps == null) {
-            baselineSteps = totalSinceBoot
-        }
-        val delta = (totalSinceBoot - (baselineSteps ?: totalSinceBoot)).toInt().coerceAtLeast(0)
-        walkedSteps = delta
-        if (delta >= targetSteps && !completedOnce) {
-            triggerHapticPulse(celebration = true)
-            completeAndFinish(delta)
+        when (event.sensor.type) {
+            Sensor.TYPE_STEP_COUNTER -> {
+                val totalSinceBoot = event.values.firstOrNull() ?: return
+                if (baselineSteps == null) {
+                    baselineSteps = totalSinceBoot
+                }
+                val delta = (totalSinceBoot - (baselineSteps ?: totalSinceBoot)).toInt().coerceAtLeast(0)
+                walkedSteps = delta
+                if (delta >= targetSteps && !completedOnce) {
+                    triggerHapticPulse(celebration = true)
+                    completeAndFinish(delta)
+                }
+            }
+            Sensor.TYPE_ACCELEROMETER -> {
+                if (completedOnce || event.values.size < 3) return
+                val x = event.values[0]
+                val y = event.values[1]
+                val z = event.values[2]
+                val mag = kotlin.math.sqrt(x * x + y * y + z * z)
+                val linearDelta = kotlin.math.abs(mag - SensorManager.GRAVITY_EARTH)
+                val now = System.currentTimeMillis()
+                if (linearDelta > 1.35f && now - lastMotionTickMs >= 1_000L) {
+                    lastMotionTickMs = now
+                    activeMotionSec++
+                    if (activeMotionSec >= targetMotionSec) {
+                        triggerHapticPulse(celebration = true)
+                        val amt = WearPrefs(this).getConfig().configFor(habitType).incrementAmount
+                        completeAndFinish(amt)
+                    }
+                }
+            }
         }
     }
 
@@ -183,6 +231,7 @@ class NudgeActivity : ComponentActivity(), SensorEventListener {
     private fun completeAndFinish(amount: Int) {
         if (completedOnce) return
         completedOnce = true
+        cancelOngoingNotification()
         val prefs = WearPrefs(this)
         prefs.addTodayTotal(habitType, amount)
         TileService.getUpdater(this).requestUpdate(PulseNudgeTileService::class.java)
@@ -198,6 +247,11 @@ class NudgeActivity : ComponentActivity(), SensorEventListener {
             )
             finish()
         }
+    }
+
+    private fun cancelOngoingNotification() {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.cancel(habitType.ordinal + 10)
     }
 
     private fun hasActivityPermission(): Boolean =

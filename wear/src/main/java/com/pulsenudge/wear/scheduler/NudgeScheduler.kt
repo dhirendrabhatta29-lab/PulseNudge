@@ -47,13 +47,22 @@ object NudgeScheduler {
         val pending = pendingIntentFor(context, habit.type, triggerAt)
 
         try {
+            val showIntent = PendingIntent.getActivity(
+                context,
+                habit.type.ordinal + 200,
+                Intent(context, com.pulsenudge.wear.MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            alarmManager.setAlarmClock(
+                AlarmManager.AlarmClockInfo(triggerAt, showIntent),
+                pending
+            )
+        } catch (_: SecurityException) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
                 alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
             } else {
                 alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
             }
-        } catch (_: SecurityException) {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
         }
 
         WearPrefs(context).setNextTriggerMs(habit.type, triggerAt)
