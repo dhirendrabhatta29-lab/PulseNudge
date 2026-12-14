@@ -2,6 +2,7 @@ package com.pulsenudge.wear.data
 
 import android.content.Context
 import android.os.Build
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -26,7 +27,14 @@ object WearHaptics {
         } else {
             VibrationEffect.createOneShot(18L, 110)
         }
-        v.vibrate(effect)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val attrs = VibrationAttributes.Builder()
+                .setUsage(VibrationAttributes.USAGE_ALARM)
+                .build()
+            v.vibrate(effect, attrs)
+        } else {
+            v.vibrate(effect)
+        }
     }
 
     fun playNudge(context: Context, styleOverride: HapticStyle? = null, celebration: Boolean = false) {
@@ -56,6 +64,13 @@ object WearHaptics {
                 -1
             )
         }
-        v.vibrate(effect)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val attrs = VibrationAttributes.Builder()
+                .setUsage(VibrationAttributes.USAGE_ALARM)
+                .build()
+            v.vibrate(effect, attrs)
+        } else {
+            v.vibrate(effect)
+        }
     }
 }

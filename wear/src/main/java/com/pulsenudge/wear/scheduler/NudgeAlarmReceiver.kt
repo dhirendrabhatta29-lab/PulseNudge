@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.RingtoneManager
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.pulsenudge.common.HabitType
@@ -68,6 +70,18 @@ class NudgeAlarmReceiver : BroadcastReceiver() {
         wl.acquire(5_000L)
 
         WearHaptics.playNudge(context)
+        try {
+            val ringtone = RingtoneManager.getRingtone(context, alarmSound)
+            if (ringtone != null) {
+                ringtone.audioAttributes = audioAttrs
+                ringtone.play()
+                Handler(Looper.getMainLooper()).postDelayed({
+                    runCatching { if (ringtone.isPlaying) ringtone.stop() }
+                }, 3_500L)
+            }
+        } catch (_: Exception) {
+            // Fallback to notification channel sound
+        }
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
