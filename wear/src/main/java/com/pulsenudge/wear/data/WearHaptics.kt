@@ -40,11 +40,19 @@ object WearHaptics {
                 intArrayOf(0, 160, 0, 210, 0, 255),
                 -1
             )
-            style == HapticStyle.SUBTLE -> VibrationEffect.createOneShot(70L, 115)
-            style == HapticStyle.STRONG -> VibrationEffect.createOneShot(220L, 255)
+            style == HapticStyle.SUBTLE -> VibrationEffect.createWaveform(
+                longArrayOf(0, 150, 100, 150),
+                intArrayOf(0, 140, 0, 160),
+                -1
+            )
+            style == HapticStyle.STRONG -> VibrationEffect.createWaveform(
+                longArrayOf(0, 400, 140, 400, 140, 500),
+                intArrayOf(0, 255, 0, 255, 0, 255),
+                -1
+            )
             else -> VibrationEffect.createWaveform(
-                longArrayOf(0, 110, 85, 170),
-                intArrayOf(0, 185, 0, 255),
+                longArrayOf(0, 280, 120, 280, 120, 380),
+                intArrayOf(0, 220, 0, 240, 0, 255),
                 -1
             )
         }

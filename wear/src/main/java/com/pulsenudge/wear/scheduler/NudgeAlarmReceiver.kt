@@ -6,9 +6,12 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.pulsenudge.common.HabitType
+import com.pulsenudge.wear.data.WearHaptics
 import com.pulsenudge.wear.data.WearPrefs
 import com.pulsenudge.wear.ui.NudgeActivity
 
@@ -40,6 +43,14 @@ class NudgeAlarmReceiver : BroadcastReceiver() {
         )
 
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val audioAttrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+
         val channel = NotificationChannel(
             CHANNEL_ID,
             "PulseNudge Alerts",
@@ -47,6 +58,8 @@ class NudgeAlarmReceiver : BroadcastReceiver() {
         ).apply {
             description = "Interval wellness reminders"
             enableVibration(true)
+            vibrationPattern = longArrayOf(0, 350, 150, 350, 150, 450)
+            setSound(alarmSound, audioAttrs)
         }
         nm.createNotificationChannel(channel)
 
@@ -54,12 +67,16 @@ class NudgeAlarmReceiver : BroadcastReceiver() {
         val wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PulseNudge:AlarmWake")
         wl.acquire(5_000L)
 
+        WearHaptics.playNudge(context)
+
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle(habitType.label)
             .setContentText(habitType.shortPrompt)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setSound(alarmSound)
+            .setVibrate(longArrayOf(0, 350, 150, 350, 150, 450))
             .setOngoing(true)
             .setAutoCancel(false)
             .setFullScreenIntent(fullScreenPending, true)
@@ -67,9 +84,14 @@ class NudgeAlarmReceiver : BroadcastReceiver() {
             .build()
 
         nm.notify(habitType.ordinal + 10, notification)
+        try {
+            context.startActivity(fullScreenIntent)
+        } catch (_: Exception) {
+            // Full-screen intent notification will handle launch
+        }
     }
 
     companion object {
-        private const val CHANNEL_ID = "pulsenudge_alerts"
+        private const val CHANNEL_ID = "pulsenudge_alerts_v2"
     }
 }
