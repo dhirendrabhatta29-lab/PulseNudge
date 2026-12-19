@@ -42,10 +42,12 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.health.connect.client.PermissionController
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,17 +65,20 @@ import com.pulsenudge.common.LogStatus
 import com.pulsenudge.mobile.data.HabitLogEntity
 import com.pulsenudge.mobile.data.PhoneConfigStore
 import com.pulsenudge.mobile.data.PulseNudgeDatabase
+import com.pulsenudge.mobile.sync.HealthConnectManager
 import com.pulsenudge.mobile.sync.PhoneSyncManager
+import com.pulsenudge.mobile.ui.AccentSky
 import com.pulsenudge.mobile.ui.ActivityLogScreen
+import com.pulsenudge.mobile.ui.AmbientGradientBackdrop
 import com.pulsenudge.mobile.ui.BgCanvas
 import com.pulsenudge.mobile.ui.CalendarScreen
 import com.pulsenudge.mobile.ui.DashboardScreen
-import com.pulsenudge.mobile.ui.MatteBackdrop
 import com.pulsenudge.mobile.ui.PulseNudgeTheme
 import com.pulsenudge.mobile.ui.SettingsScreen
 import com.pulsenudge.mobile.ui.SurfaceTrack
 import com.pulsenudge.mobile.ui.TextPrimary
 import com.pulsenudge.mobile.ui.buildCsv
+import com.pulsenudge.mobile.ui.habitAccent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -99,6 +104,7 @@ class MainActivity : ComponentActivity() {
         val dao = db.habitLogDao()
         val configStore = PhoneConfigStore(this)
         val syncManager = PhoneSyncManager(this)
+        val healthManager = HealthConnectManager(this)
 
         setContent {
             PulseNudgeTheme {
@@ -110,9 +116,25 @@ class MainActivity : ComponentActivity() {
                 var connectedWatches by remember { mutableStateOf<List<String>>(emptyList()) }
                 var syncStatus by remember { mutableStateOf<String?>(null) }
                 var pendingCsv by remember { mutableStateOf<String?>(null) }
+                val healthAvailable = remember { healthManager.isAvailable() }
+                var healthConnected by remember { mutableStateOf(false) }
+                var healthStepsToday by remember { mutableIntStateOf(0) }
 
                 val rawLogs by dao.observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
                 val domainLogs = remember(rawLogs) { rawLogs.map { it.toDomain() } }
+
+                val healthPermLauncher = rememberLauncherForActivityResult(
+                    contract = PermissionController.createRequestPermissionResultContract()
+                ) { granted ->
+                    scope.launch {
+                        val allGranted = granted.containsAll(healthManager.requiredPermissions)
+                        healthConnected = allGranted
+                        if (allGranted) {
+                            healthStepsToday = withContext(Dispatchers.IO) { healthManager.readTodaySteps() }
+                            snackbarHostState.showSnackbar("Samsung Health synced ($healthStepsToday steps today)")
+                        }
+                    }
+                }
 
                 val csvExportLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.CreateDocument("text/csv")
@@ -129,19 +151,24 @@ class MainActivity : ComponentActivity() {
 
                 LaunchedEffect(Unit) {
                     connectedWatches = syncManager.getConnectedWatchNames()
+                    healthConnected = withContext(Dispatchers.IO) { healthManager.hasAllPermissions() }
+                    if (healthConnected) {
+                        healthStepsToday = withContext(Dispatchers.IO) { healthManager.readTodaySteps() }
+                    }
                 }
 
-                LaunchedEffect(domainLogs) {
+                LaunchedEffect(domainLogs, healthStepsToday) {
                     val today = LocalDate.now()
                     val zone = ZoneId.systemDefault()
                     val todayMap = HabitType.entries.associateWith { type ->
-                        domainLogs.filter {
+                        val logged = domainLogs.filter {
                             it.type == type &&
                                 it.status == LogStatus.COMPLETED &&
                                 Instant.ofEpochMilli(it.respondedAtEpochMs)
                                     .atZone(zone)
                                     .toLocalDate() == today
                         }.sumOf { it.amount }.coerceAtLeast(0)
+                        if (type == HabitType.STEPS) maxOf(logged, healthStepsToday) else logged
                     }
                     withContext(Dispatchers.IO) {
                         syncManager.pushTodayTotalsToWatch(todayMap)
@@ -149,9 +176,14 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val isWide = LocalConfiguration.current.screenWidthDp >= 600
+                val latestAccent = remember(domainLogs) {
+                    domainLogs.firstOrNull { it.status == LogStatus.COMPLETED }
+                        ?.let { habitAccent(it.type) }
+                        ?: AccentSky
+                }
 
                 Box(modifier = Modifier.fillMaxSize()) {
-                    MatteBackdrop()
+                    AmbientGradientBackdrop(accentColor = latestAccent)
 
                     val pagerContent: @Composable (Modifier) -> Unit = { mod ->
                         HorizontalPager(
@@ -164,6 +196,7 @@ class MainActivity : ComponentActivity() {
                                     config = config,
                                     logs = domainLogs,
                                     connectedWatches = connectedWatches,
+                                    externalStepsToday = healthStepsToday,
                                     onQuickLog = { habitCfg ->
                                         val now = System.currentTimeMillis()
                                         val entry = HabitLogEntry(
@@ -175,7 +208,10 @@ class MainActivity : ComponentActivity() {
                                             respondedAtEpochMs = now
                                         )
                                         scope.launch {
-                                            withContext(Dispatchers.IO) { dao.insert(HabitLogEntity.fromDomain(entry)) }
+                                            withContext(Dispatchers.IO) {
+                                                dao.insert(HabitLogEntity.fromDomain(entry))
+                                                healthManager.writeWaterLog(entry)
+                                            }
                                             val unitStr = entry.type.unitFor(entry.amount)
                                             val msg = if (unitStr.equals(entry.type.label, ignoreCase = true)) {
                                                 "Logged +${entry.amount} $unitStr"
@@ -184,7 +220,10 @@ class MainActivity : ComponentActivity() {
                                             }
                                             val res = snackbarHostState.showSnackbar(msg, "Undo", duration = SnackbarDuration.Short)
                                             if (res == SnackbarResult.ActionPerformed) {
-                                                withContext(Dispatchers.IO) { dao.deleteById(entry.id) }
+                                                withContext(Dispatchers.IO) {
+                                                    dao.deleteById(entry.id)
+                                                    healthManager.deleteWaterLog(entry.id)
+                                                }
                                             }
                                         }
                                     },
@@ -266,14 +305,20 @@ class MainActivity : ComponentActivity() {
                                             respondedAtEpochMs = ts
                                         )
                                         scope.launch {
-                                            withContext(Dispatchers.IO) { dao.insert(HabitLogEntity.fromDomain(entry)) }
+                                            withContext(Dispatchers.IO) {
+                                                dao.insert(HabitLogEntity.fromDomain(entry))
+                                                healthManager.writeWaterLog(entry)
+                                            }
                                             val res = snackbarHostState.showSnackbar(
                                                 "Logged +${entry.amount} ${entry.type.unitFor(entry.amount)}",
                                                 "Undo",
                                                 duration = SnackbarDuration.Short
                                             )
                                             if (res == SnackbarResult.ActionPerformed) {
-                                                withContext(Dispatchers.IO) { dao.deleteById(entry.id) }
+                                                withContext(Dispatchers.IO) {
+                                                    dao.deleteById(entry.id)
+                                                    healthManager.deleteWaterLog(entry.id)
+                                                }
                                             }
                                         }
                                     }
@@ -282,7 +327,10 @@ class MainActivity : ComponentActivity() {
                                 2 -> ActivityLogScreen(
                                     logs = domainLogs,
                                     onSaveEntry = { updated ->
-                                        scope.launch(Dispatchers.IO) { dao.insert(HabitLogEntity.fromDomain(updated)) }
+                                        scope.launch(Dispatchers.IO) {
+                                            dao.insert(HabitLogEntity.fromDomain(updated))
+                                            healthManager.writeWaterLog(updated)
+                                        }
                                     },
                                     onDeleteEntry = { deleted ->
                                         scope.launch {
@@ -302,6 +350,22 @@ class MainActivity : ComponentActivity() {
                                 3 -> SettingsScreen(
                                     config = config,
                                     syncStatusMessage = syncStatus,
+                                    healthAvailable = healthAvailable,
+                                    healthConnected = healthConnected,
+                                    healthStepsToday = healthStepsToday,
+                                    onConnectHealth = {
+                                        if (healthAvailable) {
+                                            healthPermLauncher.launch(healthManager.requiredPermissions)
+                                        } else {
+                                            scope.launch { snackbarHostState.showSnackbar("Install Health Connect from Play Store") }
+                                        }
+                                    },
+                                    onSyncHealth = {
+                                        scope.launch {
+                                            healthStepsToday = withContext(Dispatchers.IO) { healthManager.readTodaySteps() }
+                                            snackbarHostState.showSnackbar("Synced $healthStepsToday steps from Samsung Health")
+                                        }
+                                    },
                                     onConfigChange = { updated ->
                                         config = updated
                                         configStore.save(updated)
@@ -345,7 +409,7 @@ class MainActivity : ComponentActivity() {
                                 .height(72.dp)
                                 .background(
                                     Brush.verticalGradient(
-                                        colors = listOf(Color.Transparent, BgCanvas.copy(alpha = 0.92f), BgCanvas)
+                                        colors = listOf(Color.Transparent, Color(0xE607070A), BgCanvas)
                                     )
                                 )
                         )

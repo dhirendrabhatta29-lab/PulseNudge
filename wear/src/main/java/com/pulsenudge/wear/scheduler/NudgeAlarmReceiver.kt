@@ -26,6 +26,16 @@ class NudgeAlarmReceiver : BroadcastReceiver() {
         val prefs = WearPrefs(context)
         val config = prefs.getConfig()
         val habitCfg = config.configFor(habitType)
+        val now = System.currentTimeMillis()
+
+        // Fire-time collision guard: if another nudge fired within 2 minutes, defer this one by 5m
+        if (now - prefs.getLastAlarmFiredMs() < 2 * 60_000L) {
+            if (habitCfg.enabled) {
+                NudgeScheduler.scheduleNext(context, habitCfg, config, overrideDelayMinutes = 5)
+            }
+            return
+        }
+        prefs.setLastAlarmFiredMs(now)
 
         // Immediately schedule the next regular interval
         if (habitCfg.enabled) {

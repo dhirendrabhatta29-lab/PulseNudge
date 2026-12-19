@@ -1,10 +1,12 @@
 package com.pulsenudge.mobile.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,8 +19,11 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -29,14 +34,56 @@ import com.pulsenudge.common.HabitType
 val ShapeCardLarge = RoundedCornerShape(24.dp)
 val ShapeCardMedium = RoundedCornerShape(20.dp)
 val ShapePill = RoundedCornerShape(50)
+private val CardHairlineBorder = BorderStroke(0.5.dp, Color(0x16FFFFFF))
 
 @Composable
-fun MatteBackdrop(modifier: Modifier = Modifier) {
-    Box(
+fun AmbientGradientBackdrop(
+    accentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val animatedAccent by animateColorAsState(
+        targetValue = accentColor,
+        animationSpec = tween(650),
+        label = "ambientAccent"
+    )
+
+    Canvas(
         modifier = modifier
             .fillMaxSize()
             .background(BgCanvas)
-    )
+    ) {
+        val topCenter = Offset(size.width * 0.18f, size.height * 0.08f)
+        val topRadius = size.maxDimension * 0.72f
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    animatedAccent.copy(alpha = 0.24f),
+                    animatedAccent.copy(alpha = 0.09f),
+                    Color.Transparent
+                ),
+                center = topCenter,
+                radius = topRadius
+            ),
+            radius = topRadius,
+            center = topCenter
+        )
+
+        val bottomCenter = Offset(size.width * 0.85f, size.height * 0.82f)
+        val bottomRadius = size.maxDimension * 0.62f
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    animatedAccent.copy(alpha = 0.14f),
+                    animatedAccent.copy(alpha = 0.04f),
+                    Color.Transparent
+                ),
+                center = bottomCenter,
+                radius = bottomRadius
+            ),
+            radius = bottomRadius,
+            center = bottomCenter
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -52,7 +99,7 @@ fun PulseCard(
         else -> RoundedCornerShape(cornerRadius)
     },
     containerColor: Color = SurfaceCard,
-    border: BorderStroke? = null,
+    border: BorderStroke? = CardHairlineBorder,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val interactiveMod = if (onClick != null || onLongClick != null) {

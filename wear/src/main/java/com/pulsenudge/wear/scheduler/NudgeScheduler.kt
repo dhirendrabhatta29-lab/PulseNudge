@@ -10,22 +10,31 @@ import com.pulsenudge.common.HabitType
 import com.pulsenudge.common.ScheduleConfig
 import com.pulsenudge.wear.data.WearPrefs
 import java.util.Calendar
+import kotlin.math.abs
 
 object NudgeScheduler {
     const val EXTRA_HABIT_TYPE = "extra_habit_type"
     const val EXTRA_TRIGGERED_AT = "extra_triggered_at"
+    private const val MIN_GAP_MS = 5 * 60_000L
 
     fun scheduleAll(context: Context, config: ScheduleConfig) {
         if (config.enginePaused) {
             HabitType.entries.forEach { cancel(context, it) }
             return
         }
-        config.habits.forEach { habit ->
-            if (habit.enabled) {
-                scheduleNext(context, habit, config)
-            } else {
-                cancel(context, habit.type)
-            }
+        val prefs = WearPrefs(context)
+        config.habits.filter { !it.enabled }.forEach { cancel(context, it.type) }
+
+        val enabledSorted = config.habits
+            .filter { it.enabled }
+            .sortedBy { it.type.priority }
+
+        // Clear stale timestamps first so collision resolution starts clean
+        enabledSorted.forEach { prefs.setNextTriggerMs(it.type, 0L) }
+
+        enabledSorted.forEach { habit ->
+            val initialDelay = (habit.intervalMinutes + habit.type.defaultInitialOffsetMinutes).coerceAtLeast(1)
+            scheduleNext(context, habit, config, overrideDelayMinutes = initialDelay)
         }
     }
 
@@ -33,23 +42,64 @@ object NudgeScheduler {
         context: Context,
         habit: HabitConfig,
         config: ScheduleConfig,
-        overrideDelayMinutes: Int? = null
+        overrideDelayMinutes: Int? = null,
+        isRescheduleFromCollision: Boolean = false
     ) {
-        if (config.enginePaused) {
+        if (config.enginePaused || !habit.enabled) {
             cancel(context, habit.type)
             return
         }
         val delayMin = (overrideDelayMinutes ?: habit.intervalMinutes).coerceAtLeast(1)
         val rawTrigger = System.currentTimeMillis() + delayMin * 60_000L
-        val triggerAt = adjustForQuietHours(rawTrigger, config.quietStartHour, config.quietEndHour)
+        scheduleAtEpoch(context, habit, config, rawTrigger, isRescheduleFromCollision)
+    }
 
+    private fun scheduleAtEpoch(
+        context: Context,
+        habit: HabitConfig,
+        config: ScheduleConfig,
+        rawTriggerMs: Long,
+        isRescheduleFromCollision: Boolean = false
+    ) {
+        val prefs = WearPrefs(context)
+        val now = System.currentTimeMillis()
+        var candidate = adjustForQuietHours(rawTriggerMs, config.quietStartHour, config.quietEndHour)
+        val others = config.habits.filter { it.enabled && it.type != habit.type }
+
+        for (attempt in 0 until 12) {
+            val conflict = others.firstOrNull { other ->
+                val otherMs = prefs.getNextTriggerMs(other.type)
+                otherMs > now && abs(candidate - otherMs) < MIN_GAP_MS
+            } ?: break
+
+            val otherMs = prefs.getNextTriggerMs(conflict.type)
+            if (habit.type.priority < conflict.type.priority && !isRescheduleFromCollision) {
+                // Higher priority habit keeps its slot and defers the lower-priority one by MIN_GAP_MS
+                commitAlarm(context, prefs, habit.type, candidate)
+                scheduleAtEpoch(
+                    context = context,
+                    habit = conflict,
+                    config = config,
+                    rawTriggerMs = candidate + MIN_GAP_MS,
+                    isRescheduleFromCollision = true
+                )
+                return
+            } else {
+                candidate = adjustForQuietHours(otherMs + MIN_GAP_MS, config.quietStartHour, config.quietEndHour)
+            }
+        }
+
+        commitAlarm(context, prefs, habit.type, candidate)
+    }
+
+    private fun commitAlarm(context: Context, prefs: WearPrefs, type: HabitType, triggerAt: Long) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val pending = pendingIntentFor(context, habit.type, triggerAt)
+        val pending = pendingIntentFor(context, type, triggerAt)
 
         try {
             val showIntent = PendingIntent.getActivity(
                 context,
-                habit.type.ordinal + 200,
+                type.ordinal + 200,
                 Intent(context, com.pulsenudge.wear.MainActivity::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
@@ -65,7 +115,7 @@ object NudgeScheduler {
             }
         }
 
-        WearPrefs(context).setNextTriggerMs(habit.type, triggerAt)
+        prefs.setNextTriggerMs(type, triggerAt)
     }
 
     fun cancel(context: Context, type: HabitType) {

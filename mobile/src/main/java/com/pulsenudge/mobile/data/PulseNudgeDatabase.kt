@@ -19,7 +19,7 @@ abstract class PulseNudgeDatabase : RoomDatabase() {
                     context.applicationContext,
                     PulseNudgeDatabase::class.java,
                     "pulsenudge.db"
-                ).build().also { INSTANCE = it }
+                ).fallbackToDestructiveMigration().build().also { INSTANCE = it }
             }
         }
     }

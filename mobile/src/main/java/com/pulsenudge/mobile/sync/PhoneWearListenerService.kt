@@ -26,6 +26,7 @@ class PhoneWearListenerService : WearableListenerService() {
                 PulseNudgeDatabase.getInstance(applicationContext)
                     .habitLogDao()
                     .insert(HabitLogEntity.fromDomain(entry))
+                HealthConnectManager(applicationContext).writeWaterLog(entry)
             }
         }
     }
@@ -45,6 +46,8 @@ class PhoneWearListenerService : WearableListenerService() {
                 if (entries.isNotEmpty()) {
                     scope.launch {
                         dao.insertAll(entries.map { HabitLogEntity.fromDomain(it) })
+                        val health = HealthConnectManager(applicationContext)
+                        entries.forEach { health.writeWaterLog(it) }
                     }
                 }
             }

@@ -55,7 +55,25 @@ class WearPrefs(context: Context) {
     fun addTodayTotal(type: HabitType, amount: Int) {
         ensureToday()
         val updated = (getTodayTotal(type) + amount).coerceAtLeast(0)
-        prefs.edit().putInt("total_${type.name}", updated).apply()
+        prefs.edit()
+            .putInt("total_${type.name}", updated)
+            .putString(KEY_LAST_LOGGED_HABIT, type.name)
+            .apply()
+    }
+
+    fun getLastLoggedHabit(): HabitType {
+        val raw = prefs.getString(KEY_LAST_LOGGED_HABIT, HabitType.WATER.name) ?: HabitType.WATER.name
+        return runCatching { HabitType.valueOf(raw) }.getOrDefault(HabitType.WATER)
+    }
+
+    fun setLastLoggedHabit(type: HabitType) {
+        prefs.edit().putString(KEY_LAST_LOGGED_HABIT, type.name).apply()
+    }
+
+    fun getLastAlarmFiredMs(): Long = prefs.getLong(KEY_LAST_ALARM_FIRED_MS, 0L)
+
+    fun setLastAlarmFiredMs(epochMs: Long) {
+        prefs.edit().putLong(KEY_LAST_ALARM_FIRED_MS, epochMs).apply()
     }
 
     fun getNextTriggerMs(type: HabitType): Long =
@@ -97,5 +115,7 @@ class WearPrefs(context: Context) {
         private const val KEY_DATE = "current_date"
         private const val KEY_HAPTIC_STYLE = "haptic_style"
         private const val KEY_TAP_HAPTICS = "tap_haptics"
+        private const val KEY_LAST_LOGGED_HABIT = "last_logged_habit"
+        private const val KEY_LAST_ALARM_FIRED_MS = "last_alarm_fired_ms"
     }
 }

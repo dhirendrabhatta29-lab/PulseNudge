@@ -5,15 +5,15 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-val BgCanvas = Color(0xFF09090B)
-val SurfaceCard = Color(0xFF131316)
-val SurfaceElevated = Color(0xFF1C1C21)
+val BgCanvas = Color(0xFF07070A)
+val SurfaceCard = Color(0xD4121216)
+val SurfaceElevated = Color(0xE61C1C22)
 val SurfaceTrack = Color(0xFF26262C)
-val DividerHairline = Color(0xFF1E1E24)
+val DividerHairline = Color(0x1AFFFFFF)
 
 val TextPrimary = Color(0xFFF5F5F7)
-val TextSecondary = Color(0xFF8E8E93)
-val TextMuted = Color(0xFF52525B)
+val TextSecondary = Color(0xFFA1A1AA)
+val TextMuted = Color(0xFF71717A)
 
 val AccentSky = Color(0xFF38BDF8)
 val AccentMint = Color(0xFF34D399)

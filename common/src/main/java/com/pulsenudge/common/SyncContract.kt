@@ -30,14 +30,16 @@ enum class HabitType(
     val defaultAmount: Int,
     val defaultIntervalMinutes: Int,
     val defaultDailyGoal: Int,
-    val accentHex: Long
+    val accentHex: Long,
+    val priority: Int,
+    val defaultInitialOffsetMinutes: Int
 ) {
-    WATER("Water", "Drink Water", "ml", "ml", 250, 45, 2500, 0xFF60B8FF),
-    STAND("Stand", "Stand & Stretch", "min", "min", 2, 60, 12, 0xFFF7C664),
-    STEPS("Steps", "Take Steps", "steps", "step", 150, 60, 6000, 0xFF5CE1A6),
-    EYE_REST("Eye Rest", "20-20-20 Eye Rest", "breaks", "break", 1, 20, 16, 0xFFB89CFF),
-    POSTURE("Posture", "Posture Check", "checks", "check", 1, 50, 10, 0xFFFF7E96),
-    STRETCH("Stretch", "Neck & Wrist Stretch", "min", "min", 3, 120, 12, 0xFF56D8C8);
+    WATER("Water", "Drink Water", "ml", "ml", 250, 45, 2500, 0xFF60B8FF, 1, 5),
+    STAND("Stand", "Stand & Stretch", "min", "min", 2, 60, 12, 0xFFF7C664, 3, 15),
+    STEPS("Steps", "Take Steps", "steps", "step", 150, 75, 6000, 0xFF5CE1A6, 5, 22),
+    EYE_REST("Eye Rest", "20-20-20 Eye Rest", "breaks", "break", 1, 20, 16, 0xFFB89CFF, 2, 0),
+    POSTURE("Posture", "Posture Check", "checks", "check", 1, 50, 10, 0xFFFF7E96, 4, 10),
+    STRETCH("Stretch", "Neck & Wrist Stretch", "min", "min", 3, 110, 12, 0xFF56D8C8, 6, 30);
 
     fun unitFor(amount: Int): String = if (kotlin.math.abs(amount) == 1) singularUnit else unit
 }

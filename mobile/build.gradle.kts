@@ -14,8 +14,8 @@ android {
         applicationId = "com.pulsenudge.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "2.7.0"
+        versionCode = 13
+        versionName = "2.8.0"
     }
 
     signingConfigs {
@@ -73,4 +73,5 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
+    implementation(libs.androidx.health.connect)
 }

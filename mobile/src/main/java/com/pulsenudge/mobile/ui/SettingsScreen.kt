@@ -56,6 +56,11 @@ private val TabularStyle = TextStyle(fontFeatureSettings = "tnum")
 fun SettingsScreen(
     config: ScheduleConfig,
     syncStatusMessage: String?,
+    healthAvailable: Boolean = false,
+    healthConnected: Boolean = false,
+    healthStepsToday: Int = 0,
+    onConnectHealth: () -> Unit = {},
+    onSyncHealth: () -> Unit = {},
     onConfigChange: (ScheduleConfig) -> Unit,
     onSyncNow: () -> Unit
 ) {
@@ -135,6 +140,15 @@ fun SettingsScreen(
             }
         } else {
             item(key = "engine", contentType = "engine") { EngineToggleCard(config, onConfigChange) }
+            item(key = "health", contentType = "health") {
+                SamsungHealthCard(
+                    available = healthAvailable,
+                    connected = healthConnected,
+                    stepsToday = healthStepsToday,
+                    onConnect = onConnectHealth,
+                    onSync = onSyncHealth
+                )
+            }
             item(key = "quiet", contentType = "quiet") { QuietHoursCard(config, onConfigChange) }
             items(config.habits, key = { it.type.name }, contentType = { "habit_cfg" }) { habit ->
                 HabitConfigCard(habit, config, onConfigChange)
@@ -150,6 +164,61 @@ fun SettingsScreen(
                 Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Reset All Intervals & Goals to Defaults")
+            }
+        }
+    }
+}
+
+@Composable
+private fun SamsungHealthCard(
+    available: Boolean,
+    connected: Boolean,
+    stepsToday: Int,
+    onConnect: () -> Unit,
+    onSync: () -> Unit
+) {
+    PulseCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Samsung Health Sync", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = when {
+                        !available -> "Health Connect not available on this device"
+                        connected -> "Connected \u2022 $stepsToday steps today"
+                        else -> "Sync Water & Steps via Health Connect"
+                    },
+                    color = if (connected) AccentMint else TextSecondary,
+                    fontSize = 12.sp,
+                    style = TabularStyle
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "Watch nudges stay independent",
+                    color = TextMuted,
+                    fontSize = 11.sp
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Button(
+                onClick = if (connected) onSync else onConnect,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (connected) SurfaceElevated else TextPrimary,
+                    contentColor = if (connected) TextPrimary else BgCanvas
+                ),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = if (connected) "Sync" else "Connect",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     }

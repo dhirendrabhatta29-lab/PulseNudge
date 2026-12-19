@@ -25,6 +25,7 @@
         <activity
             android:name="com.pulsenudge.wear.MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:taskAffinity="">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -36,8 +37,9 @@
             android:name="com.pulsenudge.wear.ui.NudgeActivity"
             android:excludeFromRecents="true"
             android:exported="false"
-            android:launchMode="singleTop"
+            android:launchMode="singleInstance"
             android:showWhenLocked="true"
+            android:taskAffinity="com.pulsenudge.wear.nudge"
             android:turnScreenOn="true" />
 
         <receiver
@@ -49,6 +51,7 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
 

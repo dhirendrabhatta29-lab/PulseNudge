@@ -7,6 +7,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -60,6 +62,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -106,11 +109,11 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.time.Duration.Companion.seconds
 
-private val MatteCardBg = Color(0xFF141417)
-private val MatteOrbBg = Color(0xFF18181D)
-private val MatteTrack = Color(0xFF222228)
+private val MatteCardBg = Color(0xCC141418)
+private val MatteOrbBg = Color(0xCC18181D)
+private val MatteTrack = Color(0xFF26262E)
 private val TextInk = Color(0xFFF5F5F7)
-private val TextMuted = Color(0xFF8E8E93)
+private val TextMuted = Color(0xFFA1A1AA)
 private val TabularStyle = TextStyle(fontFeatureSettings = "tnum")
 private val PillShape = RoundedCornerShape(50)
 private val RowShape = RoundedCornerShape(22.dp)
@@ -218,15 +221,31 @@ private fun WearPagerRoot(
     val enabledHabits = remember(config) {
         config.habits.filter { it.enabled }.ifEmpty { listOf(HabitConfig(HabitType.WATER)) }
     }
-    val focusedHabit = enabledHabits[selectedUpNextIndex % enabledHabits.size]
+    val orderedHabits = remember(enabledHabits, refreshTick, config) {
+        val now = System.currentTimeMillis()
+        enabledHabits.sortedWith(
+            compareBy<HabitConfig> { h ->
+                val ms = prefs.getNextTriggerMs(h.type)
+                if (ms > now) ms else Long.MAX_VALUE
+            }.thenBy { it.type.priority }
+        )
+    }
+    val safeIndex = selectedUpNextIndex % orderedHabits.size
+    val focusedHabit = orderedHabits[safeIndex]
     val nextTriggerMs = remember(focusedHabit, refreshTick, config) {
         prefs.getNextTriggerMs(focusedHabit.type)
     }
+    val lastLoggedHabit = remember(refreshTick) { prefs.getLastLoggedHabit() }
+    val ambientAccent by animateColorAsState(
+        targetValue = accentForHabit(lastLoggedHabit),
+        animationSpec = tween(650),
+        label = "wearAmbient"
+    )
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(Color(0xFF050508))
             .focusRequester(rootFocusRequester)
             .focusable()
             .onRotaryScrollEvent { event ->
@@ -236,7 +255,7 @@ private fun WearPagerRoot(
                         rotaryAccumPx += deltaPx
                         if (kotlin.math.abs(rotaryAccumPx) >= 95f) {
                             val step = if (rotaryAccumPx > 0f) 1 else -1
-                            selectedUpNextIndex = (selectedUpNextIndex + step + enabledHabits.size) % enabledHabits.size
+                            selectedUpNextIndex = (selectedUpNextIndex + step + orderedHabits.size) % orderedHabits.size
                             WearHaptics.playTap(context, strong = false)
                             rotaryAccumPx = 0f
                         }
@@ -262,6 +281,22 @@ private fun WearPagerRoot(
                 true
             }
     ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        ambientAccent.copy(alpha = 0.26f),
+                        ambientAccent.copy(alpha = 0.08f),
+                        Color.Transparent
+                    ),
+                    center = center,
+                    radius = size.minDimension * 0.65f
+                ),
+                radius = size.minDimension * 0.65f,
+                center = center
+            )
+        }
+
         HorizontalPager(
             state = pagerState,
             beyondViewportPageCount = 1,
@@ -274,18 +309,20 @@ private fun WearPagerRoot(
             when (page) {
                 0 -> UpNextWatchPage(
                     habit = focusedHabit,
+                    sequenceLabel = if (safeIndex == 0) "UP NEXT" else "NEXT #${safeIndex + 1}",
                     nextTriggerMs = nextTriggerMs,
                     isPaused = config.enginePaused,
                     onLog = {
                         WearHaptics.playTap(context, strong = true)
                         scope.launch {
                             onQuickLog(focusedHabit.type, focusedHabit.incrementAmount)
+                            selectedUpNextIndex = 0
                             refreshTick++
                         }
                     },
                     onCycle = {
                         WearHaptics.playTap(context, strong = false)
-                        selectedUpNextIndex = (selectedUpNextIndex + 1) % enabledHabits.size
+                        selectedUpNextIndex = (selectedUpNextIndex + 1) % orderedHabits.size
                     }
                 )
 
@@ -415,6 +452,7 @@ private fun WatchTopStatusClock(
 @Composable
 private fun UpNextWatchPage(
     habit: HabitConfig,
+    sequenceLabel: String,
     nextTriggerMs: Long,
     isPaused: Boolean,
     onLog: () -> Unit,
@@ -446,12 +484,24 @@ private fun UpNextWatchPage(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(
-            imageVector = iconForHabit(habit.type),
-            contentDescription = habit.type.label,
-            tint = accent,
-            modifier = Modifier.size(20.dp)
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = iconForHabit(habit.type),
+                contentDescription = habit.type.label,
+                tint = accent,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = sequenceLabel,
+                color = accent,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.2.sp
+            )
+        }
 
         Spacer(Modifier.height(4.dp))
         Text(
@@ -599,20 +649,13 @@ private fun DailyRingsWatchPage(
                 drawRing(strokeW / 2f + (strokeW + gap) * 2f, standPct, Color(0xFFFBBF24))
             }
 
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = "$overallPct%",
-                    color = TextInk,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    style = TabularStyle
-                )
-                Text(
-                    text = "Goal",
-                    color = TextMuted,
-                    fontSize = 8.sp
-                )
-            }
+            Text(
+                text = "$overallPct%",
+                color = TextInk,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                style = TabularStyle
+            )
         }
 
         Spacer(Modifier.height(8.dp))
@@ -771,7 +814,7 @@ private fun AllHabitsWatchPage(
 ) {
     val enabled = remember(config) { config.habits.filter { it.enabled } }
 
-    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+    Box(modifier = Modifier.fillMaxSize()) {
         ScalingLazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -855,7 +898,7 @@ private fun WatchSettingsAndTestsPage(
     var hapticStyle by remember { mutableStateOf(prefs.getHapticStyle()) }
     var tapHaptics by remember { mutableStateOf(prefs.isTapHapticsEnabled()) }
 
-    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+    Box(modifier = Modifier.fillMaxSize()) {
         ScalingLazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -928,6 +971,16 @@ private fun WatchSettingsAndTestsPage(
                     title = "Test Water Nudge",
                     subtitle = "Preview haptic alert",
                     onClick = { onTestNudge(HabitType.WATER) }
+                )
+            }
+
+            item(key = "test_stand") {
+                WatchSettingRow(
+                    icon = Icons.Rounded.AccessibilityNew,
+                    accent = Color(0xFFFBBF24),
+                    title = "Test Stand Nudge",
+                    subtitle = "Accelerometer detect",
+                    onClick = { onTestNudge(HabitType.STAND) }
                 )
             }
 

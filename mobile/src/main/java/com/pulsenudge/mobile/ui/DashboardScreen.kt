@@ -24,10 +24,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.DropdownMenu
@@ -85,6 +84,7 @@ fun DashboardScreen(
     config: ScheduleConfig,
     logs: List<HabitLogEntry>,
     connectedWatches: List<String>,
+    externalStepsToday: Int = 0,
     onQuickLog: (HabitConfig) -> Unit,
     onSubtractHabit: (HabitConfig) -> Unit,
     onRemoveLastEntry: (HabitType) -> Unit,
@@ -95,7 +95,7 @@ fun DashboardScreen(
         today.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)).uppercase(Locale.US)
     }
 
-    val snapshot = remember(logs, today) {
+    val snapshot = remember(logs, today, externalStepsToday) {
         val zone = ZoneId.systemDefault()
         val totals = mutableMapOf<HabitType, Int>()
         val activeDates = mutableSetOf<LocalDate>()
@@ -117,6 +117,10 @@ fun DashboardScreen(
                     latencyCount++
                 }
             }
+        }
+
+        if (externalStepsToday > 0) {
+            totals[HabitType.STEPS] = maxOf(totals[HabitType.STEPS] ?: 0, externalStepsToday)
         }
 
         var streak = 0
@@ -158,7 +162,7 @@ fun DashboardScreen(
                 contentPadding = PaddingValues(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item(key = "hdr", contentType = "header") { DashboardHeader(dateKicker, connectedWatches) }
+                item(key = "hdr", contentType = "header") { DashboardHeader(dateKicker, connectedWatches, config.enginePaused, onToggleEngine) }
                 item(key = "hero", contentType = "hero") { HeroSummaryCard(config, snapshot, onToggleEngine) }
                 item(key = "week", contentType = "chart") { WeeklyBarChartCard(snapshot.last7Days, today) }
             }
@@ -200,7 +204,7 @@ fun DashboardScreen(
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            item(key = "hdr", contentType = "header") { DashboardHeader(dateKicker, connectedWatches) }
+            item(key = "hdr", contentType = "header") { DashboardHeader(dateKicker, connectedWatches, config.enginePaused, onToggleEngine) }
             item(key = "hero", contentType = "hero") { HeroSummaryCard(config, snapshot, onToggleEngine) }
 
             item(key = "section_habits", contentType = "section") {
@@ -256,7 +260,13 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun DashboardHeader(dateKicker: String, connectedWatches: List<String>) {
+private fun DashboardHeader(
+    dateKicker: String,
+    connectedWatches: List<String>,
+    enginePaused: Boolean,
+    onToggleEngine: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -290,19 +300,26 @@ private fun DashboardHeader(dateKicker: String, connectedWatches: List<String>) 
         }
 
         Row(
-            modifier = Modifier.padding(bottom = 5.dp),
+            modifier = Modifier
+                .padding(bottom = 3.dp)
+                .clip(ShapePill)
+                .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onToggleEngine()
+                }
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(6.dp)
+                    .size(7.dp)
                     .clip(CircleShape)
-                    .background(if (isConnected) AccentMint else TextMuted)
+                    .background(if (enginePaused) AccentAmber else AccentMint)
             )
             Spacer(Modifier.width(6.dp))
             Text(
                 text = watchLabel,
-                color = if (isConnected) TextSecondary else TextMuted,
+                color = if (isConnected) TextPrimary else TextSecondary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 softWrap = false,
@@ -385,16 +402,13 @@ private fun HeroSummaryCard(
                         drawCenteredRing(1, animSteps, AccentMint)
                         drawCenteredRing(2, animStand, AccentAmber)
                     }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "$overallPct%",
-                            color = TextPrimary,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
-                            style = TabularStyle
-                        )
-                        Text("GOAL", color = TextSecondary, fontSize = 9.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold)
-                    }
+                    Text(
+                        text = "$overallPct%",
+                        color = TextPrimary,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        style = TabularStyle
+                    )
                 }
 
                 Spacer(Modifier.width(20.dp))
@@ -413,35 +427,18 @@ private fun HeroSummaryCard(
             HorizontalDivider(color = DividerHairline)
             Spacer(Modifier.height(12.dp))
 
+            val enabledHabits = remember(config) { config.habits.filter { it.enabled } }
+            val metCount = enabledHabits.count { h -> (snapshot.todayTotals[h.type] ?: 0) >= h.dailyGoal }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .clip(ShapePill)
-                        .background(SurfaceElevated)
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onToggleEngine()
-                        }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = if (config.enginePaused) Icons.Rounded.NotificationsOff else Icons.Rounded.NotificationsActive,
-                        contentDescription = null,
-                        tint = if (config.enginePaused) AccentAmber else AccentMint,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = if (config.enginePaused) "Engine Paused" else "Engine Active",
-                        color = TextPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.CheckCircle, null, tint = if (metCount == enabledHabits.size && enabledHabits.isNotEmpty()) AccentMint else TextSecondary, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text("$metCount / ${enabledHabits.size} goals", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, style = TabularStyle)
                 }
 
                 Row(
@@ -504,12 +501,25 @@ private fun HabitMatteTile(
                         modifier = Modifier.size(20.dp)
                     )
 
-                    Text(
-                        text = "${habit.intervalMinutes}m",
-                        color = TextMuted,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (currentTotal >= habit.dailyGoal) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = "Goal Met",
+                                tint = accent,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                        Text(
+                            text = "${habit.intervalMinutes}m",
+                            color = TextMuted,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
                 }
 
                 Spacer(Modifier.height(14.dp))
