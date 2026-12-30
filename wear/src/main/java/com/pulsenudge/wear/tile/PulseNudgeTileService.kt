@@ -23,6 +23,7 @@ import com.pulsenudge.wear.data.WearSyncManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 class PulseNudgeTileService : TileService() {
@@ -204,6 +205,11 @@ class PulseNudgeTileService : TileService() {
 
     private fun vSpace(heightDp: Float) =
         LayoutElementBuilders.Spacer.Builder().setHeight(dp(heightDp)).build()
+
+    override fun onDestroy() {
+        tileScope.cancel()
+        super.onDestroy()
+    }
 
     companion object {
         private const val RESOURCES_VERSION = "1"

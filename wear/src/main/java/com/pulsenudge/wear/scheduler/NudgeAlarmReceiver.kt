@@ -7,6 +7,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.Ringtone
 import android.media.RingtoneManager
 import android.os.Handler
 import android.os.Looper
@@ -77,21 +78,10 @@ class NudgeAlarmReceiver : BroadcastReceiver() {
 
         val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         val wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PulseNudge:AlarmWake")
-        wl.acquire(5_000L)
+        wl.acquire(4_000L)
 
         WearHaptics.playNudge(context)
-        try {
-            val ringtone = RingtoneManager.getRingtone(context, alarmSound)
-            if (ringtone != null) {
-                ringtone.audioAttributes = audioAttrs
-                ringtone.play()
-                Handler(Looper.getMainLooper()).postDelayed({
-                    runCatching { if (ringtone.isPlaying) ringtone.stop() }
-                }, 3_500L)
-            }
-        } catch (_: Exception) {
-            // Fallback to notification channel sound
-        }
+        playShortAlarmTone(context)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
@@ -117,5 +107,30 @@ class NudgeAlarmReceiver : BroadcastReceiver() {
 
     companion object {
         private const val CHANNEL_ID = "pulsenudge_alerts_v2"
+        @Volatile
+        private var activeRingtone: Ringtone? = null
+
+        fun playShortAlarmTone(context: Context) {
+            try {
+                val alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                val audioAttrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                runCatching { activeRingtone?.stop() }
+                val ringtone = RingtoneManager.getRingtone(context, alarmSound) ?: return
+                activeRingtone = ringtone
+                ringtone.audioAttributes = audioAttrs
+                ringtone.play()
+                Handler(Looper.getMainLooper()).postDelayed({
+                    runCatching { if (ringtone.isPlaying) ringtone.stop() }
+                    if (activeRingtone === ringtone) activeRingtone = null
+                }, 3_500L)
+            } catch (_: Exception) {
+                // Ignore audio errors
+            }
+        }
     }
 }

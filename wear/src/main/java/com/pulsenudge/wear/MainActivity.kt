@@ -69,6 +69,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -412,13 +415,16 @@ private fun WatchTopStatusClock(
     isPaused: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val lifecycleOwner = LocalLifecycleOwner.current
     var timeStr by remember {
         mutableStateOf(LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")))
     }
-    LaunchedEffect(Unit) {
-        while (true) {
-            timeStr = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
-            delay(15.seconds)
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                timeStr = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+                delay(15.seconds)
+            }
         }
     }
     Row(
@@ -458,11 +464,15 @@ private fun UpNextWatchPage(
     onLog: () -> Unit,
     onCycle: () -> Unit
 ) {
+    val lifecycleOwner = LocalLifecycleOwner.current
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(habit, isPaused) {
-        while (!isPaused) {
-            nowMs = System.currentTimeMillis()
-            delay(1.seconds)
+    LaunchedEffect(habit, isPaused, lifecycleOwner) {
+        if (isPaused) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                nowMs = System.currentTimeMillis()
+                delay(1.seconds)
+            }
         }
     }
 

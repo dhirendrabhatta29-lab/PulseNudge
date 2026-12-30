@@ -3,6 +3,7 @@ package com.pulsenudge.wear.ui
 import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -61,8 +62,11 @@ import com.pulsenudge.common.LogStatus
 import com.pulsenudge.wear.data.WearHaptics
 import com.pulsenudge.wear.data.WearPrefs
 import com.pulsenudge.wear.data.WearSyncManager
+import com.pulsenudge.wear.scheduler.NudgeAlarmReceiver
 import com.pulsenudge.wear.scheduler.NudgeScheduler
 import com.pulsenudge.wear.tile.PulseNudgeTileService
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class NudgeActivity : ComponentActivity(), SensorEventListener {
@@ -78,6 +82,10 @@ class NudgeActivity : ComponentActivity(), SensorEventListener {
     private var lastMotionTickMs = 0L
     private var sensorActive by mutableStateOf(false)
     private var completedOnce = false
+    private var screenTimeoutJob: Job? = null
+    private var autoFinishJob: Job? = null
+    private var repeatRingJob: Job? = null
+    private var screenKeepExtendedUntilMs = 0L
 
     private lateinit var habitType: HabitType
     private var triggeredAt: Long = 0L
@@ -94,6 +102,7 @@ class NudgeActivity : ComponentActivity(), SensorEventListener {
                 // Keep nudge on screen until Done, Snooze, or Dismiss is tapped
             }
         })
+        startTimeoutGuards()
 
         val typeName = intent.getStringExtra(NudgeScheduler.EXTRA_HABIT_TYPE) ?: HabitType.WATER.name
         habitType = runCatching { HabitType.valueOf(typeName) }.getOrDefault(HabitType.WATER)
@@ -142,6 +151,7 @@ class NudgeActivity : ComponentActivity(), SensorEventListener {
                         completeAndFinish(loggedAmount)
                     },
                     onSnooze = {
+                        repeatRingJob?.cancel()
                         cancelOngoingNotification()
                         NudgeScheduler.scheduleNext(this, habitCfg, config, overrideDelayMinutes = 10)
                         lifecycleScope.launch {
@@ -158,6 +168,7 @@ class NudgeActivity : ComponentActivity(), SensorEventListener {
                         }
                     },
                     onDismiss = {
+                        repeatRingJob?.cancel()
                         cancelOngoingNotification()
                         lifecycleScope.launch {
                             WearSyncManager(this@NudgeActivity).pushLog(
@@ -177,6 +188,12 @@ class NudgeActivity : ComponentActivity(), SensorEventListener {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        recreate()
+    }
+
     override fun onResume() {
         super.onResume()
         stepSensor?.let { sensor ->
@@ -192,6 +209,58 @@ class NudgeActivity : ComponentActivity(), SensorEventListener {
         sensorManager?.unregisterListener(this)
     }
 
+    override fun onDestroy() {
+        screenTimeoutJob?.cancel()
+        autoFinishJob?.cancel()
+        repeatRingJob?.cancel()
+        super.onDestroy()
+    }
+
+    private fun startTimeoutGuards() {
+        val now = System.currentTimeMillis()
+        screenKeepExtendedUntilMs = now + 30_000L
+        screenTimeoutJob?.cancel()
+        screenTimeoutJob = lifecycleScope.launch {
+            while (true) {
+                val remaining = (screenKeepExtendedUntilMs - System.currentTimeMillis()).coerceAtLeast(0L)
+                if (remaining == 0L) break
+                delay(remaining)
+            }
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            sensorManager?.unregisterListener(this@NudgeActivity)
+        }
+        resetAutoFinishTimer()
+
+        repeatRingJob?.cancel()
+        if (habitType == HabitType.WATER || habitType == HabitType.STEPS) {
+            repeatRingJob = lifecycleScope.launch {
+                repeat(2) {
+                    delay(25_000L)
+                    if (completedOnce || isFinishing || (habitType == HabitType.STEPS && walkedSteps > 0)) {
+                        return@launch
+                    }
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    screenKeepExtendedUntilMs = maxOf(
+                        screenKeepExtendedUntilMs,
+                        System.currentTimeMillis() + 30_000L
+                    )
+                    WearHaptics.playNudge(this@NudgeActivity)
+                    NudgeAlarmReceiver.playShortAlarmTone(this@NudgeActivity)
+                }
+            }
+        }
+    }
+
+    private fun resetAutoFinishTimer() {
+        autoFinishJob?.cancel()
+        autoFinishJob = lifecycleScope.launch {
+            delay(180_000L)
+            if (!isFinishing && !completedOnce) {
+                finish()
+            }
+        }
+    }
+
     override fun onSensorChanged(event: SensorEvent) {
         when (event.sensor.type) {
             Sensor.TYPE_STEP_COUNTER -> {
@@ -200,6 +269,12 @@ class NudgeActivity : ComponentActivity(), SensorEventListener {
                     baselineSteps = totalSinceBoot
                 }
                 val delta = (totalSinceBoot - (baselineSteps ?: totalSinceBoot)).toInt().coerceAtLeast(0)
+                if (delta > walkedSteps) {
+                    repeatRingJob?.cancel()
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    screenKeepExtendedUntilMs = System.currentTimeMillis() + 45_000L
+                    resetAutoFinishTimer()
+                }
                 walkedSteps = delta
                 if (delta >= targetSteps && !completedOnce) {
                     triggerHapticPulse(celebration = true)
@@ -217,6 +292,9 @@ class NudgeActivity : ComponentActivity(), SensorEventListener {
                 if (linearDelta > 1.35f && now - lastMotionTickMs >= 1_000L) {
                     lastMotionTickMs = now
                     activeMotionSec++
+                    val cap = now + 30_000L
+                    val maxCap = now + 90_000L
+                    screenKeepExtendedUntilMs = maxOf(screenKeepExtendedUntilMs, cap).coerceAtMost(maxCap)
                     if (activeMotionSec >= targetMotionSec) {
                         triggerHapticPulse(celebration = true)
                         val amt = WearPrefs(this).getConfig().configFor(habitType).incrementAmount
@@ -232,6 +310,7 @@ class NudgeActivity : ComponentActivity(), SensorEventListener {
     private fun completeAndFinish(amount: Int) {
         if (completedOnce) return
         completedOnce = true
+        repeatRingJob?.cancel()
         cancelOngoingNotification()
         val prefs = WearPrefs(this)
         prefs.addTodayTotal(habitType, amount)

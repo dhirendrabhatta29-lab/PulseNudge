@@ -25,8 +25,7 @@
         <activity
             android:name="com.pulsenudge.wear.MainActivity"
             android:exported="true"
-            android:launchMode="singleTask"
-            android:taskAffinity="">
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -35,11 +34,11 @@
 
         <activity
             android:name="com.pulsenudge.wear.ui.NudgeActivity"
+            android:autoRemoveFromRecents="true"
             android:excludeFromRecents="true"
             android:exported="false"
-            android:launchMode="singleInstance"
+            android:launchMode="singleTop"
             android:showWhenLocked="true"
-            android:taskAffinity="com.pulsenudge.wear.nudge"
             android:turnScreenOn="true" />
 
         <receiver

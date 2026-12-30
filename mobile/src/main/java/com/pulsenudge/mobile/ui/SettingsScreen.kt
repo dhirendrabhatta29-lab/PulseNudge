@@ -200,7 +200,7 @@ private fun SamsungHealthCard(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "Watch nudges stay independent",
+                    text = "Reads Steps from Health Connect \u2022 Writes Water to Health Connect (watch nudges stay independent)",
                     color = TextMuted,
                     fontSize = 11.sp
                 )

@@ -1,6 +1,7 @@
 package com.pulsenudge.mobile.sync
 
 import android.content.Context
+import android.util.Log
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.HydrationRecord
@@ -50,7 +51,11 @@ class HealthConnectManager(private val context: Context) {
                     timeRangeFilter = TimeRangeFilter.between(start, end)
                 )
             )
-            (response[StepsRecord.COUNT_TOTAL] ?: 0L).toInt().coerceAtLeast(0)
+            val total = (response[StepsRecord.COUNT_TOTAL] ?: 0L).toInt().coerceAtLeast(0)
+            Log.d("PulseHealth", "readTodaySteps=$total")
+            total
+        }.onFailure {
+            Log.e("PulseHealth", "readTodaySteps failed", it)
         }.getOrDefault(0)
     }
 
@@ -71,6 +76,9 @@ class HealthConnectManager(private val context: Context) {
                 metadata = Metadata(clientRecordId = entry.id)
             )
             client.insertRecords(listOf(record))
+            Log.d("PulseHealth", "writeWaterLog=${entry.amount}ml id=${entry.id}")
+        }.onFailure {
+            Log.e("PulseHealth", "writeWaterLog failed", it)
         }
     }
 

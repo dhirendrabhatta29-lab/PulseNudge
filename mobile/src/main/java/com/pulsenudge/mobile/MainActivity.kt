@@ -57,6 +57,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulsenudge.common.DeviceSource
 import com.pulsenudge.common.HabitLogEntry
@@ -145,6 +147,17 @@ class MainActivity : ComponentActivity() {
                             contentResolver.openOutputStream(uri)?.use { out ->
                                 out.write(csv.toByteArray(Charsets.UTF_8))
                             }
+                        }
+                    }
+                }
+
+                LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+                    scope.launch {
+                        connectedWatches = syncManager.getConnectedWatchNames()
+                        val granted = withContext(Dispatchers.IO) { healthManager.hasAllPermissions() }
+                        healthConnected = granted
+                        if (granted) {
+                            healthStepsToday = withContext(Dispatchers.IO) { healthManager.readTodaySteps() }
                         }
                     }
                 }
