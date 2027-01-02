@@ -38,10 +38,11 @@ class NudgeAlarmReceiver : BroadcastReceiver() {
         }
         prefs.setLastAlarmFiredMs(now)
 
-        // Immediately schedule the next regular interval
+        // Immediately schedule the next regular interval and heal any other dropped habits
         if (habitCfg.enabled) {
             NudgeScheduler.scheduleNext(context, habitCfg, config)
         }
+        NudgeScheduler.ensureAllScheduled(context, config)
 
         val fullScreenIntent = Intent(context, NudgeActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -83,6 +84,30 @@ class NudgeAlarmReceiver : BroadcastReceiver() {
         WearHaptics.playNudge(context)
         playShortAlarmTone(context)
 
+        val doneIntent = Intent(context, NudgeActionReceiver::class.java).apply {
+            action = NudgeActionReceiver.ACTION_DONE
+            putExtra(NudgeScheduler.EXTRA_HABIT_TYPE, habitType.name)
+            putExtra(NudgeScheduler.EXTRA_TRIGGERED_AT, triggeredAt)
+        }
+        val donePending = PendingIntent.getBroadcast(
+            context,
+            habitType.ordinal + 700,
+            doneIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val snoozeIntent = Intent(context, NudgeActionReceiver::class.java).apply {
+            action = NudgeActionReceiver.ACTION_SNOOZE
+            putExtra(NudgeScheduler.EXTRA_HABIT_TYPE, habitType.name)
+            putExtra(NudgeScheduler.EXTRA_TRIGGERED_AT, triggeredAt)
+        }
+        val snoozePending = PendingIntent.getBroadcast(
+            context,
+            habitType.ordinal + 800,
+            snoozeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle(habitType.label)
@@ -93,6 +118,8 @@ class NudgeAlarmReceiver : BroadcastReceiver() {
             .setVibrate(longArrayOf(0, 350, 150, 350, 150, 450))
             .setOngoing(true)
             .setAutoCancel(false)
+            .addAction(0, "Done", donePending)
+            .addAction(0, "Snooze 10m", snoozePending)
             .setFullScreenIntent(fullScreenPending, true)
             .setContentIntent(fullScreenPending)
             .build()

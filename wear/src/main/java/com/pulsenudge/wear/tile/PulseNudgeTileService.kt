@@ -101,9 +101,11 @@ class PulseNudgeTileService : TileService() {
 
         val tile = TileBuilders.Tile.Builder()
             .setResourcesVersion(RESOURCES_VERSION)
-            .setFreshnessIntervalMillis(15 * 60 * 1000L)
+            .setFreshnessIntervalMillis(30 * 60 * 1000L)
             .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(root))
             .build()
+
+        com.pulsenudge.wear.scheduler.NudgeScheduler.ensureAllScheduled(applicationContext, config)
 
         return Futures.immediateFuture(tile)
     }

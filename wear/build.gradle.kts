@@ -13,8 +13,8 @@ android {
         applicationId = "com.pulsenudge.app"
         minSdk = 30
         targetSdk = 35
-        versionCode = 14
-        versionName = "2.9.0"
+        versionCode = 15
+        versionName = "2.10.0"
     }
 
     signingConfigs {

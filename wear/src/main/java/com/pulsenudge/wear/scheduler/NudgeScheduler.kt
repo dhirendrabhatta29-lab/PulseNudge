@@ -38,6 +38,28 @@ object NudgeScheduler {
         }
     }
 
+    fun ensureAllScheduled(context: Context, config: ScheduleConfig) {
+        if (config.enginePaused) {
+            HabitType.entries.forEach { cancel(context, it) }
+            return
+        }
+        val prefs = WearPrefs(context)
+        val now = System.currentTimeMillis()
+        val maxFutureMs = now + 24L * 60L * 60_000L
+
+        config.habits.filter { !it.enabled }.forEach { cancel(context, it.type) }
+
+        config.habits
+            .filter { it.enabled }
+            .sortedBy { it.type.priority }
+            .forEach { habit ->
+                val next = prefs.getNextTriggerMs(habit.type)
+                if (next <= now || next > maxFutureMs) {
+                    scheduleNext(context, habit, config)
+                }
+            }
+    }
+
     fun scheduleNext(
         context: Context,
         habit: HabitConfig,

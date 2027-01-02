@@ -36,6 +36,7 @@ class WearConfigListenerService : WearableListenerService() {
                     HabitType.entries.forEach { type ->
                         prefs.setTodayTotal(type, parsed[type.name] ?: 0)
                     }
+                    NudgeScheduler.ensureAllScheduled(applicationContext, prefs.getConfig())
                     TileService.getUpdater(applicationContext)
                         .requestUpdate(PulseNudgeTileService::class.java)
                 }

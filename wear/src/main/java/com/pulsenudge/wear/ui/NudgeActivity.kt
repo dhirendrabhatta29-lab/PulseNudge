@@ -218,7 +218,7 @@ class NudgeActivity : ComponentActivity(), SensorEventListener {
 
     private fun startTimeoutGuards() {
         val now = System.currentTimeMillis()
-        screenKeepExtendedUntilMs = now + 30_000L
+        screenKeepExtendedUntilMs = now + 60_000L
         screenTimeoutJob?.cancel()
         screenTimeoutJob = lifecycleScope.launch {
             while (true) {
@@ -226,20 +226,40 @@ class NudgeActivity : ComponentActivity(), SensorEventListener {
                 if (remaining == 0L) break
                 delay(remaining)
             }
-            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            sensorManager?.unregisterListener(this@NudgeActivity)
+            // Dim gently for 30s before releasing screen-on lock to save battery
+            runCatching {
+                val lp = window.attributes
+                lp.screenBrightness = 0.05f
+                window.attributes = lp
+            }
+            delay(30_000L)
+            if (System.currentTimeMillis() >= screenKeepExtendedUntilMs) {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                runCatching {
+                    val lp = window.attributes
+                    lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                    window.attributes = lp
+                }
+                sensorManager?.unregisterListener(this@NudgeActivity)
+            }
         }
         resetAutoFinishTimer()
 
         repeatRingJob?.cancel()
         if (habitType == HabitType.WATER || habitType == HabitType.STEPS) {
             repeatRingJob = lifecycleScope.launch {
-                repeat(2) {
-                    delay(25_000L)
+                val delays = longArrayOf(20_000L, 25_000L)
+                for (waitMs in delays) {
+                    delay(waitMs)
                     if (completedOnce || isFinishing || (habitType == HabitType.STEPS && walkedSteps > 0)) {
                         return@launch
                     }
                     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    runCatching {
+                        val lp = window.attributes
+                        lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                        window.attributes = lp
+                    }
                     screenKeepExtendedUntilMs = maxOf(
                         screenKeepExtendedUntilMs,
                         System.currentTimeMillis() + 30_000L
@@ -254,7 +274,7 @@ class NudgeActivity : ComponentActivity(), SensorEventListener {
     private fun resetAutoFinishTimer() {
         autoFinishJob?.cancel()
         autoFinishJob = lifecycleScope.launch {
-            delay(180_000L)
+            delay(300_000L)
             if (!isFinishing && !completedOnce) {
                 finish()
             }
@@ -272,6 +292,11 @@ class NudgeActivity : ComponentActivity(), SensorEventListener {
                 if (delta > walkedSteps) {
                     repeatRingJob?.cancel()
                     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    runCatching {
+                        val lp = window.attributes
+                        lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                        window.attributes = lp
+                    }
                     screenKeepExtendedUntilMs = System.currentTimeMillis() + 45_000L
                     resetAutoFinishTimer()
                 }
@@ -292,9 +317,16 @@ class NudgeActivity : ComponentActivity(), SensorEventListener {
                 if (linearDelta > 1.35f && now - lastMotionTickMs >= 1_000L) {
                     lastMotionTickMs = now
                     activeMotionSec++
-                    val cap = now + 30_000L
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    runCatching {
+                        val lp = window.attributes
+                        lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                        window.attributes = lp
+                    }
+                    val cap = now + 45_000L
                     val maxCap = now + 90_000L
                     screenKeepExtendedUntilMs = maxOf(screenKeepExtendedUntilMs, cap).coerceAtMost(maxCap)
+                    resetAutoFinishTimer()
                     if (activeMotionSec >= targetMotionSec) {
                         triggerHapticPulse(celebration = true)
                         val amt = WearPrefs(this).getConfig().configFor(habitType).incrementAmount
@@ -366,20 +398,9 @@ private fun NudgeOverlayScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF050508)),
+            .background(Color.Black),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(accent.copy(alpha = 0.22f), Color.Transparent),
-                    center = center,
-                    radius = size.minDimension * 0.62f
-                ),
-                radius = size.minDimension * 0.62f,
-                center = center
-            )
-        }
         if (stepProgress != null) {
             CircularProgressIndicator(
                 progress = stepProgress,

@@ -193,6 +193,12 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        val prefs = WearPrefs(this)
+        NudgeScheduler.ensureAllScheduled(this, prefs.getConfig())
+    }
 }
 
 @Composable
